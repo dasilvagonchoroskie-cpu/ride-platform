@@ -3,10 +3,16 @@ title = "Fortaleza Move - gitleaks"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Falsos positivos conferidos em 26/11/2026: nao sao segredos reais. Nenhum arquivo inteiro fica de fora; os casos conferidos por arquivo estao no .gitleaksignore."
 regexes = [
   '''FM-TEST-CHAV-E123''',                           # chave de instalacao FALSA usada so nos testes do CRM
   '''RSA_ECB_OAEPwithSHA_256andMGF1Padding''',      # nome de algoritmo no CofreNativo.java (3 apps)
   '''sb_publishable_[A-Za-z0-9_-]+''',              # chave publicavel do Supabase (feita para ser publica; usada no workflow de ping)
 ]
+
+[[allowlists]]
+description = "Configuracao publica dos apps em infra/*.b64 (google-services.json e chave do Maps): vai dentro do APK. Conferido em 29/11/2026. Vale so para este caminho e so para o formato AIza; qualquer outro segredo continua sendo detectado. Confirmar no Google Cloud que a chave do Maps esta restrita aos apps."
+condition = "AND"
+paths = ['''(^|/)infra/(firebase-apps|mapas)\.b64$''']
+regexes = ['''AIza[0-9A-Za-z_\-]{35}''']
