@@ -1,9 +1,0 @@
-# Falsos positivos conferidos em 29/11/2026: chaves FALSAS usadas so nos testes
-# (ex.: AIza-0000..., AIza-chave...) e exemplos de .env sem valor real.
-# Segredo de verdade continua sendo detectado no restante do codigo.
-**/test/
-**/*.test.js
-**/*.spec.ts
-**/*_test.dart
-.env.example
-**/.env.example
