@@ -1,3 +1,11 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# Endurecimento da cadeia de suprimentos (achados do Semgrep no relatório XDR)
+# Espera 7 dias (10080 min) antes de instalar versões recém-publicadas.
+minimumReleaseAge: 10080
+# Impede subdependências vindas de fontes não confiáveis (git, tarball por URL).
+blockExoticSubdeps: true
+# Impede que uma atualização de pacote baixe o nível de confiança (ex.: perder provenance).
+trustPolicy: no-downgrade
