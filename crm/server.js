@@ -44,9 +44,10 @@ app.use((req, res, next) => {
   // Respostas da API trazem dados pessoais: nunca devem ficar em cache de navegador ou proxy.
   if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  // CSP: só scripts do próprio site (sem handlers inline). Estilos inline continuam permitidos porque a interface os usa.
+  // CSP: só scripts e folhas de estilo do próprio site (sem handlers inline, sem <style> e sem CSS injetado).
+  // O atributo style="..." (a interface usa em muitos pontos) fica liberado só pela diretiva de atributo.
   res.setHeader('Content-Security-Policy', [
-    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
+    "default-src 'self'", "script-src 'self'", "style-src 'self'", "style-src-attr 'unsafe-inline'", "img-src 'self' data:",
     "font-src 'self' data:", "connect-src 'self'", "manifest-src 'self'", "worker-src 'self'",
     "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"
   ].join('; '));
