@@ -3,6 +3,7 @@ import { ERROR_CODES } from '@ride/shared';
 import { BusinessException } from '../../common/errors/business.exception';
 import { LimiteDoMapa, LugarDoProvedor, ProvedorGeo, TomTomGeo } from './tomtom';
 import { UsoDoMapaService } from './uso-do-mapa';
+import { buscarCidades, type CidadeBr } from './cidades-br';
 
 /** Um endereco encontrado, pronto para a lista do "Para onde?". */
 export interface Lugar {
@@ -161,9 +162,27 @@ export class GeoService {
         vistos.add(k);
         return true;
       })
-      .slice(0, 12)
       .map((l) => ({ ...l, distanceKm: null }));
-    return this.comDistancia(unicos, lat, lng);
+    return this.comDistancia(this.comCidades(q, unicos), lat, lng);
+  }
+
+  /**
+   * Junta as cidades do Brasil com esse nome: a digitada inteira vem primeiro,
+   * as que so comecam assim vem depois dos enderecos da regiao.
+   */
+  private comCidades(q: string, daRegiao: Lugar[]): Lugar[] {
+    const jaTem = new Set(daRegiao.map((l) => semAcento(l.address)));
+    const novas = buscarCidades(q).filter((c) => !jaTem.has(semAcento(`${c.nome} - ${c.uf}`)));
+    const lugar = (c: CidadeBr): Lugar => ({
+      address: `${c.nome} - ${c.uf}`,
+      detail: 'Cidade',
+      latitude: c.latitude,
+      longitude: c.longitude,
+      distanceKm: null,
+    });
+    const primeiro = novas.filter((c) => c.exata).map(lugar);
+    const depois = novas.filter((c) => !c.exata).map(lugar);
+    return [...primeiro, ...daRegiao.slice(0, 12 - novas.length), ...depois];
   }
 
   /** Endereco escrito de um ponto do mapa (embarque pelo GPS, destino no mapa). */

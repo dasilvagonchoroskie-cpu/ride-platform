@@ -9,9 +9,14 @@ import { FareService } from './fare.service';
 import { GeoService } from '../geo/geo.service';
 import { tocarJornada } from '../painel-motorista/jornada';
 import { regrasDaCarteira, semSaldo } from '../painel-motorista/regras-carteira';
+import { recebeEstaForma } from '../drivers/formas-de-pagamento';
+import { situacaoDasFotos } from '../drivers/prazo-das-fotos';
 import { cuponsDisponiveis, descontoDoCupom, validarCupom } from './cupons';
 import { categoriasQueAtendem, ehMoto } from './categorias';
 import { distanciaDoTaximetro, lerCobranca, paradasQueValem } from './cobranca';
+import type { ModoCobranca } from './cobranca';
+import { guardarTarifaDoPedido, lerTarifaDoPedido } from './tarifa-do-pedido';
+import type { FareConfig } from '@prisma/client';
 import { CHAVE_VEICULOS, lerMapaDeCarros } from '../vehicles/vehicles.situacao';
 import { avisarOfertaNova, esperarOferta } from './ofertas-ao-vivo';
 import { HistoricoDeDestinos } from './destinos';
@@ -19,6 +24,17 @@ import { PushService } from '../../integrations/notifications/push.service';
 import { AppConfigService } from '../../config/app-config.service';
 import { assinarCotacao, lerCotacao } from './cotacao';
 import { cidadePedeCodigo, conferirCodigoDeEmbarque, exigeCodigoDeEmbarque } from './codigo-de-embarque';
+import {
+  filaDaChamada,
+  distanciaDaChamadaM,
+  separarMotoristas,
+  MARCA_UMA_CHAMADA,
+  MINUTOS_DE_PAUSA_DA_RECUSA,
+  MINUTOS_PARA_TENTAR_OUTRO,
+  MOTIVO_NAO_ACEITOU,
+  SEGUNDOS_PARA_RESPONDER,
+} from './chamada';
+import { CHAVE_PRACAS, lerListaDePracas, pracaDoPonto } from '../pracas/pracas.store';
 import { EntregasService } from '../entregas/entregas.service';
 import { CODIGO_ENTREGA, codigoDaEntrega, ehEntrega, veiculosDaCidade } from '../entregas/entregas.regras';
 import { MAX_ENTREGAS_POR_PEDIDO } from '../entregas/entregas.service';
@@ -137,15 +153,6 @@ const EM_ABERTO: RideStatus[] = [
 @Injectable()
 export class RidesService {
   private readonly logger = new Logger(RidesService.name);
-
-  // Quanto tempo o motorista tem para responder ao chamado antes de
-  // passar para o proximo.
-  /** Tempo do motorista responder ao chamado (especificacao: 15 a 20 s). */
-  private static readonly SEGUNDOS_PARA_RESPONDER = 25;
-
-  // Raio de busca. Comeca perto e vai abrindo: assim o mais proximo tem
-  // preferencia, em vez de sortear qualquer um da cidade.
-  private static readonly RAIOS_METROS = [2000, 5000, 10000];
 
   /** Destinos recentes do passageiro, no servidor (etapas 3 e 4). */
   readonly destinos: HistoricoDeDestinos;
@@ -414,6 +421,8 @@ export class RidesService {
       aoCriar?: (tx: Prisma.TransactionClient, rideId: string) => Promise<void>;
       /** Lancada pelo motorista ou pela Central: o passageiro pode nao ter o app para ver o codigo. */
       semCodigoDeEmbarque?: boolean;
+      /** Pedido pelo app do passageiro: se o motorista chamado nao aceitar, o pedido acaba. */
+      umaChamada?: boolean;
     } = {},
   ) {
     const jaTem = opcoes.varias
@@ -471,7 +480,9 @@ export class RidesService {
       (await this.medirViagem(input.pickup, paradas, destino));
     const pedidoEm = new Date();
     // A bandeira e a do horario da viagem: agendada para as 23h paga noturna.
+    let combinada: FareConfig | null = null;
     const orcamento = await this.fare.calcular({
+      aoEscolherTabela: (linha) => (combinada = linha),
       distanceMeters: rota.distanceMeters,
       durationSeconds: rota.durationSeconds,
       quando: agendadaPara ?? pedidoEm,
@@ -516,6 +527,7 @@ export class RidesService {
           paymentMethodType: input.paymentMethodType,
         },
       });
+      if (combinada) await guardarTarifaDoPedido(tx, criada.id, combinada, await lerCobranca(this.prisma));
       if (entrega && daEntrega) await this.entregas.criar(tx, criada.id, entrega, daEntrega.veiculos);
       if (opcoes.aoCriar) await opcoes.aoCriar(tx, criada.id);
       if (paradas.length > 0) {
@@ -538,6 +550,8 @@ export class RidesService {
           actorRole: UserRole.PASSENGER,
           latitude: input.pickup.latitude,
           longitude: input.pickup.longitude,
+          // Agendada e entrega seguem procurando um motorista por vez.
+          note: opcoes.umaChamada && !agendadaPara && !entrega ? MARCA_UMA_CHAMADA : null,
         },
       });
       return criada;
@@ -551,8 +565,8 @@ export class RidesService {
   }
 
   /**
-   * Oferece a corrida aos motoristas proximos, do mais perto ao mais
-   * longe, abrindo o raio ate achar alguem.
+   * Chama UM motorista: o disponivel mais perto, dentro da distancia maxima
+   * da cidade (regras em ./chamada).
    */
   async procurarMotorista(rideId: string) {
     const corrida = await this.prisma.ride.findUnique({ where: { id: rideId } });
@@ -561,51 +575,54 @@ export class RidesService {
       return { offered: 0 };
     }
 
-    // Velocidade (09/10/2026, "ta demorando para notificar"): o banco fica
-    // em Sao Paulo e o servidor nos EUA, entao cada consulta custa ~0,2 s.
-    // Antes eram ~20 consultas em fila ate o chamado sair; agora as
+    // Velocidade (09/10/2026, "ta demorando para notificar"): as consultas
     // independentes vao juntas e a busca dos motoristas e uma so.
-    const [aberta, carteira, proprio, favoritos, bloqueados, ofertasAntes, teste] = await Promise.all([
+    const [aberta, carteira, proprio, favoritos, bloqueados, ofertasAntes, teste, umaChamada, cidades] = await Promise.all([
       this.abrirProcura(rideId),
       // Carteira pre-paga: com o bloqueio ligado na Central, quem esta abaixo
       // do saldo minimo nao recebe chamado (a comissao nao teria de onde sair).
       regrasDaCarteira(this.prisma),
       // Motorista que pediu corrida como passageiro nao recebe o proprio chamado.
       this.prisma.driver.findUnique({ where: { userId: corrida.passengerId }, select: { id: true } }),
-      // Motoristas favoritos do passageiro recebem primeiro: na primeira
-      // rodada, se algum favorito estiver livre por perto, so ele e chamado.
-      // Se nao aceitar no prazo, a procura abre para todos.
+      // Favorito do passageiro livre dentro da distancia e chamado primeiro.
       this.favoritosDe(corrida.passengerId),
       // Motorista bloqueado pelo passageiro nunca recebe as corridas dele.
       this.bloqueadosDe(corrida.passengerId),
       // Quem ja foi chamado (ou recusou) esta corrida nao e chamado de novo.
-      this.prisma.rideOffer.findMany({ where: { rideId }, select: { driverId: true } }),
+      this.prisma.rideOffer.findMany({ where: { rideId }, select: { driverId: true, status: true, expiresAt: true } }),
       this.prisma.contaDeTeste(corrida.passengerId),
+      this.pedidoDeUmaChamada(rideId),
+      this.prisma.setting.findUnique({ where: { key: CHAVE_PRACAS } }),
     ]);
     // A corrida ja saiu da fase de procura.
     if (!aberta) return { offered: 0 };
+    // Um por vez: enquanto um chamado toca, ninguem mais e chamado.
+    if (ofertasAntes.some((o) => o.status === OfferStatus.PENDING && o.expiresAt > new Date())) return { offered: 0 };
+    // Pedido pelo app: o motorista chamado nao aceitou, o pedido acaba aqui.
+    if (umaChamada && ofertasAntes.length > 0) {
+      await this.encerrarSemMotorista(rideId, MOTIVO_NAO_ACEITOU);
+      return { offered: 0 };
+    }
     const primeiraRodada = ofertasAntes.length === 0;
     const jaChamados = new Set(ofertasAntes.map((o) => o.driverId));
+    const coleta = { latitude: corrida.pickupLat, longitude: corrida.pickupLng };
 
-    // Revisao da loja: quem testa esta longe do motorista de teste, entao a
-    // ultima rodada vale em qualquer distancia (so entre contas de teste).
+    // Revisao da loja: quem testa esta longe do motorista de teste, entao
+    // vale qualquer distancia (so entre contas de teste).
     const revisao = teste && (await this.prisma.contaDeRevisao(corrida.passengerId));
-    const raios = revisao ? [...RidesService.RAIOS_METROS, 25_000_000] : RidesService.RAIOS_METROS;
+    const raio = revisao ? 25_000_000 : distanciaDaChamadaM(pracaDoPonto(lerListaDePracas(cidades?.value), coleta));
 
-    // Uma busca so, no raio maior; os raios menores saem da mesma lista
-    // (ela vem do mais perto para o mais longe).
     const daEntrega = ehEntrega(corrida.category) ? await this.entregas.daCorrida(rideId) : null;
     const achados = await this.prisma.findNearbyDrivers({
-      latitude: corrida.pickupLat,
-      longitude: corrida.pickupLng,
-      radiusMeters: raios[raios.length - 1]!,
-      // Folga para os calados nao esconderem quem esta com sinal.
+      ...coleta,
+      radiusMeters: raio,
+      // Folga para os ocupados e calados nao esconderem quem pode atender.
       limit: 60,
-      // Online e calado (o Android derrubou o vigia) tambem e chamado: o push acorda o aparelho.
+      // Online e calado (o Android derrubou o vigia) vai para o fim da fila: o push acorda o aparelho.
       incluirSemSinal: true,
       category: corrida.category,
       // So a categoria escolhida pelo passageiro (Evandro, 11/11/2026).
-      categorias: daEntrega ? undefined : categoriasQueAtendem(corrida.category, await this.fare.categoriasNoPonto({ latitude: corrida.pickupLat, longitude: corrida.pickupLng })),
+      categorias: daEntrega ? undefined : categoriasQueAtendem(corrida.category, await this.fare.categoriasNoPonto(coleta)),
       // Entrega: carro, moto ou os dois, como a Central ligou na cidade.
       ...(daEntrega ? { veiculos: (daEntrega.veiculos as 'CARRO' | 'MOTO' | 'TODOS') ?? 'TODOS' } : {}),
       teste,
@@ -621,48 +638,111 @@ export class RidesService {
       const saldo = new Map(carteiras.map((w) => [w.driverId, w.balanceCents]));
       aptos = aptos.filter((m) => !semSaldo(saldo.get(m.driverId) ?? 0, carteira.minimoCents));
     }
-
-    for (const raio of raios) {
-      // Todos tocam ao mesmo tempo, sem prioridade. Os calados tem a propria cota de 10,
-      // para um celular morto perto nao tirar o lugar de quem esta com sinal.
-      const dentro = aptos.filter((m) => m.distanceMeters <= raio);
-      const proximos = [
-        ...dentro.filter((m) => !m.semSinal).slice(0, 10),
-        ...dentro.filter((m) => m.semSinal).slice(0, 10),
-      ].sort((a, b) => a.distanceMeters - b.distanceMeters);
-      if (proximos.length === 0) continue;
-      const favoritosPerto = primeiraRodada ? proximos.filter((m) => favoritos.includes(m.driverId)) : [];
-      const chamar = favoritosPerto.length > 0 ? favoritosPerto : proximos;
-      // Ja vem do mais perto para o mais longe em linha reta (PostGIS, mesma
-      // conta do haversine). Rota pelas ruas so nos 3 mais perto (29/10/2026).
-      const pelaRua = await this.chegadaPelaRua(chamar, { latitude: corrida.pickupLat, longitude: corrida.pickupLng });
-
-      const expiraEm = new Date(Date.now() + RidesService.SEGUNDOS_PARA_RESPONDER * 1000);
-      await this.prisma.rideOffer.createMany({
-        data: chamar.map((m) => {
-          const r = pelaRua.get(m.driverId);
-          return {
-            rideId,
-            driverId: m.driverId,
-            // Sem a rota: linha reta x 1,35 (a mesma conta do tempo de chegada
-            // que o passageiro ve), a 25 km/h.
-            distanceKm: (r?.distanceMeters ?? m.distanceMeters * 1.35) / 1000,
-            etaSeconds: r?.durationSeconds ?? Math.round(((m.distanceMeters * 1.35) / 1000 / 25) * 3600),
-            expiresAt: expiraEm,
-          };
-        }),
-        skipDuplicates: true,
+    // So chama quem recebe a forma de pagamento escolhida no pedido.
+    if (aptos.length > 0) {
+      const donos = await this.prisma.driver.findMany({
+        where: { id: { in: aptos.map((m) => m.driverId) } },
+        select: { id: true, user: { select: { metadata: true } } },
       });
-      for (const m of chamar) {
-        avisarOfertaNova(m.driverId);
-        // Push (Firebase): acorda o celular mesmo se o Android fechou o app.
-        void this.push.chamadoParaMotorista(m.driverId).catch(() => undefined);
-      }
-      return { offered: chamar.length, radiusMeters: raio };
+      const naoRecebe = new Set(
+        donos.filter((d) => !recebeEstaForma(d.user?.metadata, corrida.paymentMethodType)).map((d) => d.id),
+      );
+      aptos = aptos.filter((m) => !naoRecebe.has(m.driverId));
+    }
+    // Aprovado sem as fotos e com o prazo vencido: nao recebe ate enviar.
+    if (aptos.length > 0) {
+      const fotos = await situacaoDasFotos(this.prisma, aptos.map((m) => m.driverId));
+      aptos = aptos.filter((m) => !fotos.get(m.driverId)?.atrasado);
+    }
+
+    let fila: typeof aptos = [];
+    if (aptos.length > 0) {
+      const janela = (Math.max(MINUTOS_DE_PAUSA_DA_RECUSA, MINUTOS_PARA_TENTAR_OUTRO) + 1) * 60_000;
+      const desde = new Date(Date.now() - janela);
+      const recentes = await this.prisma.rideOffer.findMany({
+        where: {
+          driverId: { in: aptos.map((m) => m.driverId) },
+          OR: [{ expiresAt: { gt: desde } }, { respondedAt: { gt: desde } }],
+        },
+        select: { driverId: true, status: true, expiresAt: true, respondedAt: true, ride: { select: { passengerId: true } } },
+      });
+      const { tocando, emPausa, deixouVencer } = separarMotoristas(recentes, corrida.passengerId);
+      fila = filaDaChamada(
+        aptos.filter((m) => !tocando.has(m.driverId) && !emPausa.has(m.driverId)),
+        { favoritos: primeiraRodada ? favoritos : [], deixouVencer },
+      );
+    }
+
+    for (const m of fila) {
+      // Tempo de chegada pelas ruas; sem a rota, linha reta x 1,35 a 25 km/h.
+      const r = (await this.chegadaPelaRua([m], coleta)).get(m.driverId);
+      const resultado = await this.chamarUm(rideId, m.driverId, {
+        distanceKm: (r?.distanceMeters ?? m.distanceMeters * 1.35) / 1000,
+        etaSeconds: r?.durationSeconds ?? Math.round(((m.distanceMeters * 1.35) / 1000 / 25) * 3600),
+      });
+      // Outro pedido pegou este motorista neste instante: tenta o seguinte.
+      if (resultado === 'ocupado') continue;
+      if (resultado === 'parar') return { offered: 0 };
+      avisarOfertaNova(m.driverId);
+      // Push (Firebase): acorda o celular mesmo se o Android fechou o app.
+      void this.push.chamadoParaMotorista(m.driverId).catch(() => undefined);
+      return { offered: 1, radiusMeters: raio };
     }
 
     this.logger.warn(`Corrida ${rideId}: nenhum motorista disponivel.`);
     return { offered: 0 };
+  }
+
+  /**
+   * Grava o chamado com a corrida e o motorista travados: duas consultas ao
+   * mesmo tempo nao chamam dois motoristas, nem dois pedidos o mesmo.
+   */
+  private async chamarUm(
+    rideId: string,
+    driverId: string,
+    chegada: { distanceKm: number; etaSeconds: number },
+  ): Promise<'chamado' | 'ocupado' | 'parar'> {
+    return this.prisma.withTransaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM rides WHERE id = ${rideId}::uuid FOR UPDATE`;
+      const agora = new Date();
+      const corrida = await tx.ride.findUnique({ where: { id: rideId }, select: { status: true } });
+      if (!corrida || (corrida.status !== RideStatus.SEARCHING && corrida.status !== RideStatus.REQUESTED)) return 'parar';
+      const tocandoNela = await tx.rideOffer.count({ where: { rideId, status: OfferStatus.PENDING, expiresAt: { gt: agora } } });
+      if (tocandoNela > 0) return 'parar';
+      await tx.$queryRaw`SELECT id FROM drivers WHERE id = ${driverId}::uuid FOR NO KEY UPDATE`;
+      const tocandoNele = await tx.rideOffer.count({ where: { driverId, status: OfferStatus.PENDING, expiresAt: { gt: agora } } });
+      if (tocandoNele > 0) return 'ocupado';
+      const criada = await tx.rideOffer.createMany({
+        data: [{ rideId, driverId, ...chegada, expiresAt: new Date(agora.getTime() + SEGUNDOS_PARA_RESPONDER * 1000) }],
+        skipDuplicates: true,
+      });
+      return criada.count === 1 ? 'chamado' : 'ocupado';
+    });
+  }
+
+  /** Pedido feito pelo app (uma chamada so), sem a Central ter assumido depois. */
+  private async pedidoDeUmaChamada(rideId: string): Promise<boolean> {
+    const marcas = await this.prisma.rideStatusHistory.findMany({
+      where: { rideId, OR: [{ note: MARCA_UMA_CHAMADA }, { actorRole: UserRole.ADMIN }] },
+      select: { actorRole: true },
+    });
+    return marcas.length > 0 && marcas.every((m) => m.actorRole !== UserRole.ADMIN);
+  }
+
+  /** Encerra a procura sem motorista (o passageiro pode pedir de novo). */
+  private async encerrarSemMotorista(rideId: string, motivo: string): Promise<void> {
+    const mudou = await this.prisma.ride.updateMany({
+      where: { id: rideId, status: { in: [RideStatus.SEARCHING, RideStatus.REQUESTED] } },
+      data: { status: RideStatus.EXPIRED, cancelledAt: new Date(), cancellationReason: motivo },
+    });
+    if (mudou.count === 0) return;
+    await this.prisma.rideOffer.updateMany({
+      where: { rideId, status: OfferStatus.PENDING },
+      data: { status: OfferStatus.EXPIRED, respondedAt: new Date() },
+    });
+    await this.prisma.rideStatusHistory.create({
+      data: { rideId, status: RideStatus.EXPIRED, note: motivo },
+    });
   }
 
   /**
@@ -944,15 +1024,13 @@ export class RidesService {
       where: { rideId_driverId: { rideId, driverId } },
     });
     if (!oferta) throw BusinessException.notFound('Chamado nao encontrado.');
-    await this.prisma.rideOffer.update({
-      where: { id: oferta.id },
+    // Toque atrasado (o tempo ja acabou, ou o chamado ja foi fechado) nao
+    // vale como recusa: quem so deixou vencer nao e punido.
+    const recusou = await this.prisma.rideOffer.updateMany({
+      where: { id: oferta.id, status: OfferStatus.PENDING, expiresAt: { gt: new Date() } },
       data: { status: OfferStatus.DECLINED, respondedAt: new Date() },
     });
-    // Ninguem mais pendente: abre o raio e procura de novo.
-    const pendentes = await this.prisma.rideOffer.count({
-      where: { rideId, status: OfferStatus.PENDING },
-    });
-    if (pendentes === 0) await this.procurarMotorista(rideId);
+    if (recusou.count === 1) await this.procurarMotorista(rideId);
     return { ok: true };
   }
 
@@ -1027,8 +1105,8 @@ export class RidesService {
    * espera no embarque pelo relogio do SERVIDOR (do "cheguei" ao "iniciar").
    * FECHADO: o estimado no pedido, sem espera.
    */
-  private async medicaoFinal(corrida: Ride, input: FinishRideInput) {
-    const modo = corrida.dropoffPlaceId === SEM_DESTINO ? 'TAXIMETRO' : await lerCobranca(this.prisma);
+  private async medicaoFinal(corrida: Ride, input: FinishRideInput, combinado?: ModoCobranca) {
+    const modo = corrida.dropoffPlaceId === SEM_DESTINO ? 'TAXIMETRO' : (combinado ?? (await lerCobranca(this.prisma)));
     if (modo === 'FECHADO') {
       return { modo, distanceMeters: corrida.distanceMeters, durationSeconds: corrida.durationSeconds, waitingSeconds: 0, paradasSeconds: 0 };
     }
@@ -1070,9 +1148,10 @@ export class RidesService {
    * do passageiro). Mesma conta do fim da corrida.
    */
   private async taximetroAoVivo(corrida: Ride) {
-    const modo = corrida.dropoffPlaceId === SEM_DESTINO ? 'TAXIMETRO' : await lerCobranca(this.prisma);
+    const guardada = await lerTarifaDoPedido(this.prisma, corrida.id);
+    const modo = corrida.dropoffPlaceId === SEM_DESTINO ? 'TAXIMETRO' : (guardada?.cobranca ?? (await lerCobranca(this.prisma)));
     const embarque = { latitude: corrida.pickupLat, longitude: corrida.pickupLng };
-    const tabela = await this.fare.tabelaDaCorrida(corrida.category, corrida.fareFlag, embarque);
+    const tabela = guardada?.linha ?? (await this.fare.tabelaDaCorrida(corrida.category, corrida.fareFlag, embarque));
     const tarifa = tabela
       ? {
           baseFareCents: tabela.baseFareCents,
@@ -1109,6 +1188,7 @@ export class RidesService {
         category: corrida.category,
         multiplier: Number(corrida.multiplier),
         pickup: embarque,
+        tabela: guardada?.linha,
       });
       taximetro = {
         distanceMeters,
@@ -1151,7 +1231,8 @@ export class RidesService {
       await this.entregas.conferirAoEntregar(rideId, input.codigoEntrega);
     }
 
-    const medida = await this.medicaoFinal(corrida, input);
+    const guardada = await lerTarifaDoPedido(this.prisma, rideId);
+    const medida = await this.medicaoFinal(corrida, input, guardada?.cobranca);
     const distancia = medida.distanceMeters;
     const duracao = medida.durationSeconds;
     this.taximetros.delete(rideId);
@@ -1159,6 +1240,7 @@ export class RidesService {
     // A bandeira e a do PEDIDO, nao a do instante em que terminou: quem
     // chamou as 21h55 nao paga noturna por ter descido as 22h05.
     const orcamento = await this.fare.calcular({
+      tabela: guardada?.linha,
       distanceMeters: distancia,
       durationSeconds: duracao,
       waitingSeconds: medida.waitingSeconds,
@@ -1303,7 +1385,9 @@ export class RidesService {
     // uma corrida que ninguem aceitou.
     let multaCents = 0;
     if (ehPassageiro && corrida.driverId) {
-      multaCents = await this.fare.taxaDeCancelamento(new Date(), corrida.category, { latitude: corrida.pickupLat, longitude: corrida.pickupLng });
+      multaCents =
+        (await lerTarifaDoPedido(this.prisma, rideId))?.linha.cancellationFeeCents ??
+        (await this.fare.taxaDeCancelamento(new Date(), corrida.category, { latitude: corrida.pickupLat, longitude: corrida.pickupLng }));
     }
 
     // Enquanto procura, a corrida alterna entre "pedida" e "procurando".
@@ -1636,19 +1720,7 @@ export class RidesService {
     const minutos = corrida.scheduledFor ? RidesService.MINUTOS_PROCURANDO_AGENDADA : RidesService.MINUTOS_PROCURANDO;
     const limite = new Date(corrida.requestedAt.getTime() + minutos * 60_000);
     if (new Date() > limite) {
-      const mudou = await this.prisma.ride.updateMany({
-        where: { id: rideId, status: { in: [RideStatus.SEARCHING, RideStatus.REQUESTED] } },
-        data: { status: RideStatus.EXPIRED, cancelledAt: new Date(), cancellationReason: 'Nenhum motorista disponivel.' },
-      });
-      if (mudou.count > 0) {
-        await this.prisma.rideOffer.updateMany({
-          where: { rideId, status: OfferStatus.PENDING },
-          data: { status: OfferStatus.EXPIRED, respondedAt: new Date() },
-        });
-        await this.prisma.rideStatusHistory.create({
-          data: { rideId, status: RideStatus.EXPIRED, note: 'Nenhum motorista disponivel.' },
-        });
-      }
+      await this.encerrarSemMotorista(rideId, 'Nenhum motorista disponivel.');
       return;
     }
 

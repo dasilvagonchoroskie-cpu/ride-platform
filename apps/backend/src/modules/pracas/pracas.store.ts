@@ -1,4 +1,5 @@
 import { haversineKm } from '@ride/shared';
+import { DISTANCIA_MAXIMA_KM, DISTANCIA_MINIMA_KM } from '../rides/chamada';
 
 /**
  * Cidades atendidas pela operacao ("pracas") — Evandro, 08/10/2026: "se eu
@@ -13,6 +14,7 @@ import { haversineKm } from '@ride/shared';
  *
  * Guardado na tabela settings (chave "pracas"): sem mudar o banco.
  */
+
 export interface Praca {
   /** Codigo curto e fixo (ex.: "goiatuba", "teutonia-rs"). */
   id: string;
@@ -35,6 +37,8 @@ export interface Praca {
    * campo (cidade antiga) vale ligado.
    */
   exigirCodigoEmbarque?: boolean;
+  /** Ate que distancia o motorista e chamado, em km. Sem o campo vale 10. */
+  distanciaMaximaKm?: number;
 }
 
 export const CHAVE_PRACAS = 'pracas';
@@ -82,6 +86,9 @@ export function lerListaDePracas(valor: unknown): Praca[] {
       whatsapp: typeof p.whatsapp === 'string' && p.whatsapp ? p.whatsapp : null,
       fonteBusca: p.fonteBusca === 'google' ? 'google' : 'tomtom',
       exigirCodigoEmbarque: p.exigirCodigoEmbarque !== false,
+      ...(Number(p.distanciaMaximaKm) > 0
+        ? { distanciaMaximaKm: Math.min(Math.max(Number(p.distanciaMaximaKm), DISTANCIA_MINIMA_KM), DISTANCIA_MAXIMA_KM) }
+        : {}),
     });
   }
   return lista.length > 0 ? lista : [PRACA_PADRAO];

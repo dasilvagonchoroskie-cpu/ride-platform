@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/api/api_client.dart';
 import '../core/theme/central_theme.dart';
 import '../widgets/ui.dart';
+import '../widgets/dinheiro.dart';
 import 'comuns.dart';
 import 'painel_state.dart';
 
@@ -263,7 +264,7 @@ class _Regras extends StatefulWidget {
 }
 
 class _RegrasState extends State<_Regras> {
-  final _minimo = TextEditingController();
+  final _minimo = ControleDeDinheiro();
   final _pix = TextEditingController();
   final _titular = TextEditingController();
   final _whats = TextEditingController();
@@ -274,7 +275,7 @@ class _RegrasState extends State<_Regras> {
   @override
   void initState() {
     super.initState();
-    _minimo.text = paraReais(widget.minimoCents);
+    _minimo.cents = widget.minimoCents;
     _api(context).regras().then((r) {
       if (!mounted) return;
       final c = r['central'] is Map ? r['central'] as Map : const {};
@@ -295,11 +296,7 @@ class _RegrasState extends State<_Regras> {
   }
 
   Future<void> _salvar() async {
-    final minimo = centavos(_minimo.text);
-    if (minimo == null || minimo < 0) {
-      avisar(context, 'Saldo mínimo inválido.', erro: true);
-      return;
-    }
+    final minimo = _minimo.cents;
     final whats = _whats.text.replaceAll(RegExp(r'\D'), '');
     setState(() => _salvando = true);
     final ok = await tentar(
@@ -347,12 +344,7 @@ class _RegrasState extends State<_Regras> {
                 title: const Text('Cortar chamados de quem ficar sem saldo no meio do turno', style: AppText.body),
                 onChanged: (v) => setState(() => _ligado = v),
               ),
-              TextField(
-                controller: _minimo,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: AppText.body,
-                decoration: const InputDecoration(labelText: 'Saldo mínimo (R\$) — para ficar online precisa ter mais que isto'),
-              ),
+              CampoDinheiro(controller: _minimo, rotulo: 'Saldo mínimo (R\$) — para ficar online precisa ter mais que isto'),
               TextField(controller: _pix, style: AppText.body, decoration: const InputDecoration(labelText: 'Chave PIX da Central (para recargas)')),
               TextField(controller: _titular, style: AppText.body, decoration: const InputDecoration(labelText: 'Nome do titular do PIX')),
               TextField(
@@ -382,7 +374,7 @@ class _AvisoDeSaldo extends StatefulWidget {
 }
 
 class _AvisoDeSaldoState extends State<_AvisoDeSaldo> {
-  final _valor = TextEditingController();
+  final _valor = ControleDeDinheiro();
   Map<String, dynamic>? _dados;
   String? _erro;
   bool _salvando = false;
@@ -407,7 +399,7 @@ class _AvisoDeSaldoState extends State<_AvisoDeSaldo> {
       setState(() {
         _dados = d;
         _erro = null;
-        _valor.text = paraReais(_int(d['valeCents']));
+        _valor.cents = _int(d['valeCents']);
       });
     } catch (e) {
       if (mounted) setState(() => _erro = mensagemDe(e));
@@ -415,14 +407,7 @@ class _AvisoDeSaldoState extends State<_AvisoDeSaldo> {
   }
 
   Future<void> _salvar({bool voltarAoPadrao = false}) async {
-    int? cents;
-    if (!voltarAoPadrao) {
-      cents = centavos(_valor.text);
-      if (cents == null || cents < 0) {
-        avisar(context, 'Valor inválido. Ex.: 30,00', erro: true);
-        return;
-      }
-    }
+    final cents = voltarAoPadrao ? null : _valor.cents;
     setState(() => _salvando = true);
     final api = _api(context);
     await tentar(
@@ -432,7 +417,7 @@ class _AvisoDeSaldoState extends State<_AvisoDeSaldo> {
         if (mounted) {
           setState(() {
             _dados = d;
-            _valor.text = paraReais(_int(d['valeCents']));
+            _valor.cents = _int(d['valeCents']);
           });
         }
       },
@@ -486,18 +471,13 @@ class _AvisoDeSaldoState extends State<_AvisoDeSaldo> {
               const Padding(padding: EdgeInsets.all(Spacing.md), child: Center(child: CircularProgressIndicator()))
             else if (_aberto) ...[
               const SizedBox(height: Spacing.sm),
-              TextField(
+              CampoDinheiro(
                 controller: _valor,
                 enabled: painel.dono,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: AppText.body,
-                decoration: InputDecoration(
-                  labelText: 'Avisar quando o saldo ficar abaixo de (R\$)',
-                  helperText: origem == 'automatico'
-                      ? 'Automático: 3 vezes o saldo mínimo (${reais(minimo * 3)}).'
-                      : 'O motorista vê o aviso abaixo deste valor e pode fechar (volta 1 vez por dia ou se piorar).',
-                  helperMaxLines: 3,
-                ),
+                rotulo: 'Avisar quando o saldo ficar abaixo de (R\$)',
+                ajuda: origem == 'automatico'
+                    ? 'Automático: 3 vezes o saldo mínimo (${reais(minimo * 3)}).'
+                    : 'O motorista vê o aviso abaixo deste valor e pode fechar (volta 1 vez por dia ou se piorar).',
               ),
               if (painel.dono) ...[
                 const SizedBox(height: Spacing.sm),
@@ -535,7 +515,7 @@ class CarteiraMotoristaTela extends StatefulWidget {
 }
 
 class _CarteiraMotoristaTelaState extends State<CarteiraMotoristaTela> {
-  final _valor = TextEditingController();
+  final _valor = ControleDeDinheiro();
   final _obs = TextEditingController();
   bool _adicionar = true;
   bool _enviando = false;
@@ -567,9 +547,9 @@ class _CarteiraMotoristaTelaState extends State<CarteiraMotoristaTela> {
 
   Future<void> _confirmar() async {
     final c = _c;
-    final cents = centavos(_valor.text);
+    final cents = _valor.cents;
     if (c == null) return;
-    if (cents == null || cents <= 0) {
+    if (cents <= 0) {
       avisar(context, 'Digite o valor em reais (ex.: 50,00).', erro: true);
       return;
     }
@@ -670,12 +650,7 @@ class _CarteiraMotoristaTelaState extends State<CarteiraMotoristaTela> {
                                 selected: {_adicionar},
                                 onSelectionChanged: (s) => setState(() => _adicionar = s.first),
                               ),
-                              TextField(
-                                controller: _valor,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                style: AppText.body,
-                                decoration: const InputDecoration(labelText: 'Valor (R\$)', hintText: '50,00'),
-                              ),
+                              CampoDinheiro(controller: _valor, rotulo: 'Valor (R\$)'),
                               TextField(
                                 controller: _obs,
                                 maxLength: 200,

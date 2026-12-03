@@ -148,6 +148,14 @@ Future<RideState> _abrir(WidgetTester tester, Widget tela, {Ride? corrida, bool 
 }
 
 void main() {
+  test('Fim sem viagem: o app separa "motorista não aceitou" de "nenhum motorista"', () {
+    Ride fim(String? motivo) => Ride.fromServer({'id': 'r', 'status': 'EXPIRED', 'cancellationReason': motivo});
+    expect(fim('O motorista chamado nao aceitou.').motoristaNaoAceitou, isTrue);
+    expect(fim('Nenhum motorista disponivel.').motoristaNaoAceitou, isFalse);
+    expect(fim(null).motoristaNaoAceitou, isFalse);
+    expect(fim('O motorista chamado nao aceitou.').copyWith().motoristaNaoAceitou, isTrue);
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues({'ride.accessToken': 'token-de-teste'});
     mostrarRuasNoMapa = false;

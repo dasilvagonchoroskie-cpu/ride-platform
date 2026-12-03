@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole as PrismaUserRole, UserStatus } from '@prisma/client';
 import { emailSchema, nameSchema, normalizePhone, passwordSchema, UserRole } from '@ride/shared';
@@ -9,12 +9,19 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { BusinessException } from '../../common/errors/business.exception';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { hashPassword } from '../../common/utils/crypto.util';
+import { doisFatoresLigado } from '../auth/dois-fatores';
 import { PrismaService } from '../../database/prisma.service';
+import { SessoesService } from '../auth/sessoes.service';
 import { gravarCidades, lerCidades } from '../operacao/operacao.store';
+import { ACAO, FiliaisService } from './filiais.service';
+import { igual } from './historico-texto';
+import { semPermissoes } from './permissoes-da-filial';
+import type { ChaveDaFilial } from './permissoes-da-filial';
 import { PracasService } from './pracas.service';
 import { codigoDaPraca } from './pracas.store';
 import type { Praca } from './pracas.store';
 import { SoDonoGuard } from './so-dono.guard';
+import { DISTANCIA_MAXIMA_KM, DISTANCIA_MINIMA_KM } from '../rides/chamada';
 
 const camposDaPraca = {
   nome: z.string().trim().min(2).max(80),
@@ -32,6 +39,12 @@ const camposDaPraca = {
   fonteBusca: z.enum(['tomtom', 'google']),
   /** A viagem so inicia com o codigo de embarque do passageiro. */
   exigirCodigoEmbarque: z.boolean(),
+  /** Ate que distancia (km, em linha reta) o motorista e chamado. */
+  distanciaMaximaKm: z
+    .number()
+    .min(DISTANCIA_MINIMA_KM, 'Distância mínima para chamar: 0,3 km.')
+    .max(DISTANCIA_MAXIMA_KM, 'Distância máxima para chamar: 50 km.')
+    .optional(),
 };
 
 /** Cidade nova: o que nao vier ganha o valor padrao. */
@@ -63,7 +76,17 @@ const mudarOperadorSchema = z.object({
   praca: z.string().trim().min(2).max(40).optional(),
   ativo: z.boolean().optional(),
   password: passwordSchema.optional(),
+  /** Operador perdeu o celular do autenticador: liga de novo no proximo acesso. */
+  zerarDuasEtapas: z.boolean().optional(),
 });
+
+const permissoesSchema = z.object({ precos: z.boolean(), distancia: z.boolean(), codigoEmbarque: z.boolean() }).strict();
+
+/** Campo da cidade que a filial pode mudar -> chave que precisa estar ligada. */
+const CHAVE_DO_CAMPO: Record<string, ChaveDaFilial> = {
+  distanciaMaximaKm: 'distancia',
+  exigirCodigoEmbarque: 'codigoEmbarque',
+};
 
 /**
  * Cidades (pracas) e equipe da Central — Evandro, 08/10/2026: uma Central
@@ -78,14 +101,22 @@ export class PracasController {
   constructor(
     private readonly pracas: PracasService,
     private readonly prisma: PrismaService,
+    private readonly filiais: FiliaisService,
+    private readonly sessoes: SessoesService,
   ) {}
+
+  /** Cidades que esta conta ve, cada uma com o que a filial pode mudar. */
+  private async comPermissoes(lista: Praca[], minha: string | null) {
+    const chaves = await this.filiais.todasAsPermissoes();
+    return lista.filter((p) => !minha || p.id === minha).map((p) => ({ ...p, permissoes: chaves[p.id] ?? semPermissoes() }));
+  }
 
   @Get('eu')
   @ApiOperation({ summary: 'Quem esta na Central: dono (todas as cidades) ou operador de uma cidade' })
   async eu(@CurrentUser() user: AuthenticatedUser) {
     const minha = await this.pracas.escopoDe(user.id);
     const todas = await this.pracas.listar();
-    const visiveis = minha ? todas.filter((p) => p.id === minha) : todas;
+    const visiveis = await this.comPermissoes(todas, minha);
     return {
       dono: !minha,
       praca: minha,
@@ -98,8 +129,7 @@ export class PracasController {
   @ApiOperation({ summary: 'Cidades atendidas (o operador ve so a dele)' })
   async listar(@CurrentUser() user: AuthenticatedUser) {
     const minha = await this.pracas.escopoDe(user.id);
-    const todas = await this.pracas.listar();
-    return { items: minha ? todas.filter((p) => p.id === minha) : todas };
+    return { items: await this.comPermissoes(await this.pracas.listar(), minha) };
   }
 
   @Post('pracas')
@@ -120,20 +150,71 @@ export class PracasController {
   }
 
   @Patch('pracas/:id')
-  @UseGuards(SoDonoGuard)
-  @ApiOperation({ summary: 'Altera a cidade (nome, centro, raio, WhatsApp, ligada, codigo de embarque)' })
+  @ApiOperation({ summary: 'Altera a cidade. Filial: so a propria cidade e so o que a matriz liberou' })
   async alterar(
-    @CurrentUser('id') adminId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
     @Body(new ZodValidationPipe(alterarPracaSchema)) body: Partial<Omit<Praca, 'id'>>,
   ) {
+    const minha = await this.pracas.escopoDe(user.id);
+    const mudar = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) as Partial<Omit<Praca, 'id'>>;
+    const campos = Object.keys(mudar);
+    if (minha) {
+      if (id !== minha) throw BusinessException.forbidden('Isto e de outra cidade. Voce so ve e mexe na sua cidade.');
+      if (!campos.length) throw BusinessException.validation('Nada para mudar.');
+      for (const c of campos) {
+        const chave = CHAVE_DO_CAMPO[c];
+        if (!chave) throw BusinessException.forbidden('So o dono da Central pode mexer nisto.');
+        await this.filiais.exigirChave(user, id, chave);
+      }
+    }
     const lista = await this.pracas.listar();
-    if (!lista.some((p) => p.id === id)) throw BusinessException.notFound('Cidade nao encontrada.');
-    const salvas = await this.pracas.gravar(
-      lista.map((p) => (p.id === id ? { ...p, ...body, id, whatsapp: body.whatsapp === undefined ? p.whatsapp : body.whatsapp } : p)),
-      adminId,
-    );
-    return { items: salvas };
+    const atual = lista.find((p) => p.id === id);
+    if (!atual) throw BusinessException.notFound('Cidade nao encontrada.');
+    const nova: Praca = { ...atual, ...mudar, id };
+    const salvas = await this.pracas.gravar(lista.map((p) => (p.id === id ? nova : p)), user.id);
+
+    const antes: Record<string, unknown> = {};
+    const depois: Record<string, unknown> = {};
+    const salva = (salvas.find((p) => p.id === id) ?? nova) as unknown as Record<string, unknown>;
+    for (const c of campos) {
+      const a = (atual as unknown as Record<string, unknown>)[c] ?? null;
+      const d = salva[c] ?? null;
+      if (igual(a, d)) continue;
+      antes[c] = a;
+      depois[c] = d;
+    }
+    if (Object.keys(depois).length) {
+      await this.filiais.registrar(user.id, ACAO.cidade, id, { campos: antes }, { campos: depois, porFilial: !!minha });
+    }
+    return { items: await this.comPermissoes(salvas, minha) };
+  }
+
+  @Put('pracas/:id/permissoes')
+  @UseGuards(SoDonoGuard)
+  @ApiOperation({ summary: 'Matriz liga/desliga o que a filial desta cidade pode mudar' })
+  async permissoes(
+    @CurrentUser('id') adminId: string,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(permissoesSchema)) body: z.infer<typeof permissoesSchema>,
+  ) {
+    return { praca: id, permissoes: await this.filiais.definirPermissoes(id, body, adminId) };
+  }
+
+  @Get('historico-das-filiais')
+  @UseGuards(SoDonoGuard)
+  @ApiOperation({ summary: 'Quem mudou o que (precos, ajustes das cidades, chaves e equipe)' })
+  historico(@Query('praca') praca?: string) {
+    return this.filiais.historico(praca && praca !== 'todas' ? praca : null);
+  }
+
+  @Post('historico-das-filiais/:id/desfazer')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SoDonoGuard)
+  @ApiOperation({ summary: 'Volta ao valor de antes daquela mudanca' })
+  async desfazer(@CurrentUser('id') adminId: string, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.filiais.desfazer(id, adminId);
+    return this.filiais.historico();
   }
 
   @Patch('drivers/:id/praca')
@@ -175,6 +256,7 @@ export class PracasController {
           email: c.email,
           phone: c.phone,
           ativo: c.status === UserStatus.ACTIVE,
+          duasEtapas: doisFatoresLigado(c.metadata),
           dono: !id,
           praca: id,
           pracaNome: id ? (pracas.find((p) => p.id === id)?.nome ?? id) : null,
@@ -188,7 +270,10 @@ export class PracasController {
   @Post('equipe')
   @UseGuards(SoDonoGuard)
   @ApiOperation({ summary: 'Cria a conta do operador de uma cidade (entra na mesma Central)' })
-  async criarOperador(@Body(new ZodValidationPipe(operadorSchema)) body: z.infer<typeof operadorSchema>) {
+  async criarOperador(
+    @CurrentUser('id') adminId: string,
+    @Body(new ZodValidationPipe(operadorSchema)) body: z.infer<typeof operadorSchema>,
+  ) {
     const praca = await this.pracas.buscar(body.praca);
     if (!praca) throw BusinessException.validation('Escolha a cidade do operador.');
     const existe = await this.prisma.user.findFirst({ where: { OR: [{ email: body.email }, { phone: body.phone }] } });
@@ -211,6 +296,7 @@ export class PracasController {
       },
       select: { id: true, name: true, email: true },
     });
+    await this.anotarEquipe(adminId, praca.id, `Criou o operador ${body.name}`, 'entrou um operador novo');
     return { ...u, praca: praca.id, pracaNome: praca.nome };
   }
 
@@ -224,6 +310,7 @@ export class PracasController {
   ) {
     const u = await this.operador(id, adminId);
     const meta = { ...((u.metadata ?? {}) as Record<string, unknown>) };
+    const cidadeDeAntes = String(meta.praca);
     if (body.praca) {
       const p = await this.pracas.buscar(body.praca);
       if (!p) throw BusinessException.validation('Cidade nao encontrada.');
@@ -231,6 +318,7 @@ export class PracasController {
     }
     // Senha nova dada pelo dono tambem e provisoria.
     if (body.password) meta.senhaProvisoria = true;
+    if (body.zerarDuasEtapas) delete meta.doisFatores;
     await this.prisma.user.update({
       where: { id },
       data: {
@@ -239,19 +327,35 @@ export class PracasController {
         ...(body.password ? { passwordHash: await hashPassword(body.password) } : {}),
       },
     });
-    if (body.ativo === false || body.password) {
-      // Bloqueado ou senha nova: derruba os logins abertos dele.
-      await this.prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
-    }
+    // Bloqueado, senha nova ou duas etapas zeradas: cai na hora em todos os aparelhos.
+    if (body.ativo === false || body.password || body.zerarDuasEtapas) await this.sessoes.cortar(id);
+    else this.sessoes.esquecer(id);
     this.pracas.esquecerEscopo(id);
+
+    const cidade = String(meta.praca);
+    if (cidade !== cidadeDeAntes) {
+      await this.anotarEquipe(adminId, cidadeDeAntes, `${u.name} saiu desta cidade`, 'o operador mudou de cidade');
+      await this.anotarEquipe(adminId, cidade, `${u.name} passou a cuidar desta cidade`, 'entrou um operador novo');
+    }
+    if (body.ativo === false) await this.anotarEquipe(adminId, cidade, `Bloqueou ${u.name}`, 'o operador foi bloqueado');
+    if (body.ativo === true) await this.anotarEquipe(adminId, cidade, `Liberou ${u.name}`);
+    if (body.password) await this.anotarEquipe(adminId, cidade, `Deu senha nova a ${u.name}`);
+    if (body.zerarDuasEtapas) await this.anotarEquipe(adminId, cidade, `Zerou a verificação em duas etapas de ${u.name}`);
     return this.equipe();
+  }
+
+  /** Historico da equipe; quando troca o operador, as chaves da cidade desligam. */
+  private async anotarEquipe(adminId: string, praca: string, texto: string, desligarPorque?: string) {
+    if (desligarPorque) await this.filiais.desligarTudo(praca, adminId, desligarPorque);
+    await this.filiais.registrar(adminId, ACAO.equipe, praca, null, { texto });
   }
 
   @Delete('equipe/:id')
   @UseGuards(SoDonoGuard)
   @ApiOperation({ summary: 'Apaga a conta do operador' })
   async apagarOperador(@CurrentUser('id') adminId: string, @Param('id', new ParseUUIDPipe()) id: string) {
-    await this.operador(id, adminId);
+    const u = await this.operador(id, adminId);
+    const cidade = String(((u.metadata ?? {}) as Record<string, unknown>).praca);
     await this.prisma.refreshToken.deleteMany({ where: { userId: id } });
     try {
       await this.prisma.user.delete({ where: { id } });
@@ -262,7 +366,9 @@ export class PracasController {
         data: { status: UserStatus.BLOCKED, deletedAt: new Date(), email: null, phone: `excl-${id.slice(0, 15)}` },
       });
     }
+    this.sessoes.esquecer(id);
     this.pracas.esquecerEscopo(id);
+    await this.anotarEquipe(adminId, cidade, `Apagou o operador ${u.name}`, 'o operador foi apagado');
     return this.equipe();
   }
 

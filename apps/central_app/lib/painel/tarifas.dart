@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,6 +7,7 @@ import '../core/api/api_client.dart';
 import '../core/mapa/busca.dart';
 import '../core/theme/central_theme.dart';
 import '../widgets/ui.dart';
+import '../widgets/dinheiro.dart';
 import '../core/utils/geo.dart';
 import '../data/painel.dart';
 import 'comuns.dart';
@@ -17,6 +20,10 @@ import 'painel_state.dart';
 /// topo da Central, ligar/desligar, multiplicador e valores valem so naquela
 /// cidade ("Voltar ao padrão" tira o ajuste). Em "Todas as cidades" fica o
 /// padrao, com nome, figura, texto e lugares (iguais em todas).
+///
+/// Operador de cidade (Evandro, 27/11/2026): com a chave "Preços" ligada
+/// pela matriz, muda so os valores e o multiplicador da categoria na cidade
+/// dele. Cobranca, comissao, categorias e zonas continuam com a matriz.
 class TarifasTela extends StatefulWidget {
   const TarifasTela({super.key});
 
@@ -30,7 +37,23 @@ class _TarifasTelaState extends State<TarifasTela> {
   String _codigo = 'CARRO';
   bool _noturna = false;
   bool _salvando = false;
+  bool _conferindo = false;
   Categoria? _nova;
+
+  /// Valores como vieram do servidor (para o "antes -> depois" ao salvar).
+  Map<String, Map<String, String>> _antes = const {};
+
+  /// Muda a cada leitura do servidor: os campos sao refeitos com o valor certo.
+  int _leitura = 0;
+
+  void _receber(Tarifas t) {
+    _t = t;
+    _antes = {for (final c in t.categorias) c.codigo: _resumo(c)};
+    _leitura++;
+  }
+
+  String _nomeDaCidade(String id) =>
+      Provider.of<PainelState>(context, listen: false).eu?.pracas.where((p) => p.id == id).firstOrNull?.rotulo ?? id;
 
   /// Cidade pedida no ultimo carregamento (a do topo da Central).
   String? _cidadePedida;
@@ -57,7 +80,7 @@ class _TarifasTelaState extends State<TarifasTela> {
       final t = await _api.tarifas(cidade: _cidadePedida);
       if (mounted) {
         setState(() {
-          _t = t;
+          _receber(t);
           _nova = null;
           if (!t.categorias.any((c) => c.codigo == _codigo)) _codigo = 'CARRO';
         });
@@ -91,17 +114,37 @@ class _TarifasTelaState extends State<TarifasTela> {
       avisar(context, 'Dê um nome para a categoria (ex.: Moto, Premium).', erro: true);
       return;
     }
+    if (_conferindo || _salvando) return;
+    // O que for conferido e o que vai: cidade e versao lidas agora.
+    final cidade = _cidade;
+    final versao = _t?.versao;
+    final antes = _nova == null ? _antes[c.codigo] : null;
+    final depois = _resumo(c);
+    _conferindo = true;
+    final ok = await confirmarMudanca(
+      context,
+      titulo: 'Confira antes de salvar',
+      texto: cidade == null
+          ? '${c.nome.trim()}: padrão para todas as cidades que não têm valor próprio.'
+          : '${c.nome.trim()}: vale só em ${_nomeDaCidade(cidade)}.',
+      mudancas: [
+        for (final e in depois.entries)
+          if (antes == null) '${e.key}: ${e.value}' else if (antes[e.key] != e.value) '${e.key}: ${antes[e.key]} → ${e.value}',
+      ],
+    );
+    _conferindo = false;
+    if (!ok || !mounted) return;
     setState(() => _salvando = true);
     try {
-      final t = await _api.salvarCategoria(c.codigo, c, cidade: _cidade, versao: _t?.versao);
+      final t = await _api.salvarCategoria(c.codigo, c, cidade: cidade, versao: versao);
       if (!mounted) return;
       final nome = c.nome.trim().toLowerCase();
       setState(() {
-        _t = t;
+        _receber(t);
         _codigo = t.categorias.firstWhere((x) => x.nome.toLowerCase() == nome, orElse: () => t.categorias.first).codigo;
         _nova = null;
       });
-      avisar(context, _cidade == null
+      avisar(context, cidade == null
           ? 'Tarifas de ${c.nome} salvas. Valem a partir da próxima corrida.'
           : 'Tarifas de ${c.nome} salvas só nesta cidade. Valem a partir da próxima corrida.');
     } on ApiException catch (e) {
@@ -109,6 +152,8 @@ class _TarifasTelaState extends State<TarifasTela> {
       avisar(context, e.message, erro: true);
       // Outra tela salvou depois que esta abriu: carrega os valores de agora.
       if (e.statusCode == 409) await _carregar();
+      // A matriz desligou a chave com a tela aberta: a aba some.
+      if (e.statusCode == 403 && mounted) await Provider.of<PainelState>(context, listen: false).carregarEu();
     } catch (e) {
       if (mounted) avisar(context, mensagemDe(e), erro: true);
     } finally {
@@ -119,12 +164,20 @@ class _TarifasTelaState extends State<TarifasTela> {
   Future<void> _voltarAoPadrao() async {
     final c = _atual!;
     final cidade = _cidade;
-    if (cidade == null) return;
+    if (cidade == null || _conferindo || _salvando) return;
+    _conferindo = true;
+    final ok = await confirmarMudanca(
+      context,
+      titulo: 'Voltar ao padrão?',
+      texto: 'Os valores próprios de ${c.nome} em ${_nomeDaCidade(cidade)} são apagados e passam a valer os do padrão.',
+    );
+    _conferindo = false;
+    if (!ok || !mounted) return;
     setState(() => _salvando = true);
     try {
       final t = await _api.voltarCategoriaAoPadrao(c.codigo, cidade);
       if (!mounted) return;
-      setState(() => _t = t);
+      setState(() => _receber(t));
       avisar(context, '${c.nome} voltou aos valores padrão nesta cidade.');
     } catch (e) {
       if (mounted) avisar(context, mensagemDe(e), erro: true);
@@ -137,6 +190,7 @@ class _TarifasTelaState extends State<TarifasTela> {
   Widget build(BuildContext context) {
     // Trocou a cidade no topo da Central: carrega os valores dela.
     final cidadeDoTopo = context.select<PainelState, String?>((p) => p.api.praca);
+    final dono = context.select<PainelState, bool>((p) => p.dono);
     if (cidadeDoTopo != _cidadePedida && !_carregando) {
       _cidadePedida = cidadeDoTopo;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -148,15 +202,17 @@ class _TarifasTelaState extends State<TarifasTela> {
     if (t == null) return const Center(child: CircularProgressIndicator());
     final c = _atual!;
     final b = _noturna ? c.noturna : c.diurna;
-    final k = '${c.codigo}-${_noturna ? 'n' : 'd'}-${_nova == null ? 'x' : 'novo'}-${t.praca ?? 'todas'}';
+    final k = '${c.codigo}-${_noturna ? 'n' : 'd'}-${_nova == null ? 'x' : 'novo'}-${t.praca ?? 'todas'}-$_leitura';
     final naCidade = t.praca != null;
-    final nomeDaCidade = Provider.of<PainelState>(context, listen: false).eu?.pracas.where((p) => p.id == t.praca).firstOrNull?.rotulo ?? t.praca;
+    final nomeDaCidade = t.praca == null ? '' : _nomeDaCidade(t.praca!);
 
     return ListView(
       padding: const EdgeInsets.all(Spacing.md),
       children: [
-        _Cobranca(t: t, api: _api, aoSalvar: (novo) => setState(() => _t = novo)),
-        const SizedBox(height: Spacing.md),
+        if (dono) ...[
+          _Cobranca(t: t, api: _api, aoSalvar: (novo) => setState(() => _receber(novo))),
+          const SizedBox(height: Spacing.md),
+        ],
         Container(
           padding: const EdgeInsets.all(Spacing.sm),
           decoration: BoxDecoration(
@@ -169,9 +225,11 @@ class _TarifasTelaState extends State<TarifasTela> {
               const SizedBox(width: Spacing.sm),
               Expanded(
                 child: Text(
-                  naCidade
-                      ? 'Categorias e valores de $nomeDaCidade. O que você salvar aqui vale só nesta cidade.'
-                      : 'Valores padrão (todas as cidades). Para mudar só uma cidade, escolha a cidade no topo.',
+                  !dono
+                      ? 'Preços de $nomeDaCidade. A matriz liberou para você ajustar e é avisada de cada mudança.'
+                      : naCidade
+                          ? 'Categorias e valores de $nomeDaCidade. O que você salvar aqui vale só nesta cidade.'
+                          : 'Valores padrão (todas as cidades). Para mudar só uma cidade, escolha a cidade no topo.',
                   style: AppText.caption,
                 ),
               ),
@@ -193,11 +251,12 @@ class _TarifasTelaState extends State<TarifasTela> {
                   _nova = null;
                 }),
               ),
-            ActionChip(
-              avatar: const Icon(Icons.add, size: 18),
-              label: Text(naCidade ? 'Nova categoria nesta cidade' : 'Nova categoria'),
-              onPressed: _novaCategoria,
-            ),
+            if (dono)
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 18),
+                label: Text(naCidade ? 'Nova categoria nesta cidade' : 'Nova categoria'),
+                onPressed: _novaCategoria,
+              ),
           ],
         ),
         const SizedBox(height: Spacing.md),
@@ -230,7 +289,7 @@ class _TarifasTelaState extends State<TarifasTela> {
                 style: AppText.body,
                 decoration: InputDecoration(
                   labelText: 'Nome da categoria (ex.: Popular, Conforto, Premium, Moto)',
-                  helperText: naCidade && _nova == null ? 'Nome, figura, texto e lugares mudam em "Todas as cidades".' : null,
+                  helperText: dono && naCidade && _nova == null ? 'Nome, figura, texto e lugares mudam em "Todas as cidades".' : null,
                 ),
                 onChanged: (v) => c.nome = v,
               ),
@@ -279,7 +338,7 @@ class _TarifasTelaState extends State<TarifasTela> {
                     style: AppText.caption.copyWith(color: AppColors.brand, fontWeight: FontWeight.w600),
                   ),
                 )
-              else if (c.codigo != 'CARRO')
+              else if (c.codigo != 'CARRO' && dono)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: c.ativa,
@@ -330,12 +389,21 @@ class _TarifasTelaState extends State<TarifasTela> {
               _Dinheiro(k: '$k-par', rotulo: 'Valor por minuto parado (após o incluso)', cents: b.paradoCents, aoMudar: (v) => b.paradoCents = v),
               _Dinheiro(k: '$k-minimo', rotulo: 'Valor mínimo por corrida', cents: b.minimoCents, aoMudar: (v) => b.minimoCents = v),
               _Dinheiro(k: '$k-multa', rotulo: 'Multa de cancelamento', cents: b.multaCents, aoMudar: (v) => b.multaCents = v),
-              _Numero(
-                k: '$k-com',
-                rotulo: 'Comissão retida pela Central (%)',
-                valor: b.comissao.toString().replaceAll('.', ','),
-                aoMudar: (v) => b.comissao = v,
-              ),
+              if (dono)
+                _Numero(
+                  k: '$k-com',
+                  rotulo: 'Comissão retida pela Central (%)',
+                  valor: b.comissao.toString().replaceAll('.', ','),
+                  aoMudar: (v) => b.comissao = v,
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(top: Spacing.sm),
+                  child: Text(
+                    'Comissão da Central: ${b.comissao.toString().replaceAll('.', ',').replaceAll(RegExp(r',0$'), '')}% (só a matriz muda).',
+                    style: AppText.caption.copyWith(color: AppColors.textMuted),
+                  ),
+                ),
               const SizedBox(height: Spacing.md),
               Text(
                 'As duas bandeiras são salvas juntas e precisam cobrir as 24 horas: a diurna termina quando a noturna começa.',
@@ -349,7 +417,7 @@ class _TarifasTelaState extends State<TarifasTela> {
                     ? 'Salvando...'
                     : (_nova != null ? 'Criar categoria' : (naCidade ? 'Salvar ${c.nome} nesta cidade' : 'Salvar ${c.nome}'))),
               ),
-              if (naCidade && c.daCidade)
+              if (dono && naCidade && c.daCidade)
                 TextButton(
                   onPressed: _salvando ? null : _voltarAoPadrao,
                   child: const Text('Voltar ao padrão nesta cidade'),
@@ -360,8 +428,10 @@ class _TarifasTelaState extends State<TarifasTela> {
           ),
           ),
         ),
-        const SizedBox(height: Spacing.lg),
-        _Multiplicador(t: t, api: _api, aoSalvar: (novo) => setState(() => _t = novo)),
+        if (dono) ...[
+          const SizedBox(height: Spacing.lg),
+          _Multiplicador(t: t, api: _api, aoSalvar: (novo) => setState(() => _receber(novo))),
+        ],
         const SizedBox(height: Spacing.xl),
       ],
     );
@@ -402,9 +472,21 @@ class _Cobranca extends StatefulWidget {
 
 class _CobrancaState extends State<_Cobranca> {
   bool _salvando = false;
+  bool _conferindo = false;
+
+  static String _nomeDoModo(String modo) => modo == 'TAXIMETRO' ? 'Taxímetro' : 'Preço fechado';
 
   Future<void> _trocar(String modo) async {
-    if (modo == widget.t.cobranca || _salvando) return;
+    if (modo == widget.t.cobranca || _salvando || _conferindo) return;
+    _conferindo = true;
+    final ok = await confirmarMudanca(
+      context,
+      titulo: 'Mudar a forma de cobrar?',
+      texto: 'Vale para todas as cidades, a partir da próxima corrida.',
+      mudancas: ['${_nomeDoModo(widget.t.cobranca)} → ${_nomeDoModo(modo)}'],
+    );
+    _conferindo = false;
+    if (!ok || !mounted) return;
     setState(() => _salvando = true);
     try {
       final novo = await widget.api.salvarCobranca(modo);
@@ -454,6 +536,32 @@ class _CobrancaState extends State<_Cobranca> {
   }
 }
 
+/// Numero como se escreve, sem ",0" sobrando.
+String _decimal(num v) => v.toString().replaceAll('.', ',').replaceAll(RegExp(r',0$'), '');
+
+/// Tudo o que "Salvar" manda de uma categoria, escrito para a pessoa conferir.
+Map<String, String> _resumo(Categoria c) => {
+      'Nome': c.nome.trim(),
+      'Figura': c.icone,
+      'Descrição': c.descricao,
+      'Lugares': '${c.capacidade}',
+      'Multiplicador da categoria': '${_decimal(c.multiplicador)}x',
+      'Ligada': c.ativa ? 'sim' : 'não',
+      for (final (bandeira, b) in [('Diurna', c.diurna), ('Noturna', c.noturna)]) ...{
+        '$bandeira · começa': '${b.inicio}h',
+        '$bandeira · termina': '${b.fim}h',
+        '$bandeira · bandeirada': reais(b.bandeiradaCents),
+        '$bandeira · km inclusos': _decimal(b.franquiaMetros / 1000),
+        '$bandeira · parado incluso': b.franquiaSegundos % 60 == 0 ? '${b.franquiaSegundos ~/ 60} min' : '${b.franquiaSegundos} s',
+        '$bandeira · por km': reais(b.porKmCents),
+        '$bandeira · por minuto': reais(b.porMinutoCents),
+        '$bandeira · minuto parado': reais(b.paradoCents),
+        '$bandeira · mínimo': reais(b.minimoCents),
+        '$bandeira · multa de cancelamento': reais(b.multaCents),
+        '$bandeira · comissão': '${_decimal(b.comissao)}%',
+      },
+    };
+
 class _Hora extends StatelessWidget {
   const _Hora({super.key, required this.rotulo, required this.valor, required this.aoMudar});
 
@@ -473,7 +581,7 @@ class _Hora extends StatelessWidget {
   }
 }
 
-class _Dinheiro extends StatelessWidget {
+class _Dinheiro extends StatefulWidget {
   const _Dinheiro({required this.k, required this.rotulo, required this.cents, required this.aoMudar});
 
   final String k;
@@ -482,22 +590,35 @@ class _Dinheiro extends StatelessWidget {
   final ValueChanged<int> aoMudar;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: Spacing.sm),
-      child: TextFormField(
-        key: ValueKey(k),
-        initialValue: paraReais(cents),
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        style: AppText.body,
-        decoration: InputDecoration(labelText: '$rotulo (R\$)'),
-        onChanged: (t) {
-          final c = centavos(t);
-          if (c != null && c >= 0) aoMudar(c);
-        },
-      ),
-    );
+  State<_Dinheiro> createState() => _DinheiroState();
+}
+
+class _DinheiroState extends State<_Dinheiro> {
+  late final _controle = ControleDeDinheiro(widget.cents);
+
+  @override
+  void didUpdateWidget(_Dinheiro antigo) {
+    super.didUpdateWidget(antigo);
+    // Trocou de categoria ou bandeira, ou os valores foram recarregados.
+    if (antigo.k != widget.k || widget.cents != _controle.cents) _controle.cents = widget.cents;
   }
+
+  @override
+  void dispose() {
+    _controle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: Spacing.sm),
+        child: CampoDinheiro(
+          key: ValueKey(widget.k),
+          controller: _controle,
+          rotulo: '${widget.rotulo} (R\$)',
+          aoMudar: widget.aoMudar,
+        ),
+      );
 }
 
 class _Numero extends StatelessWidget {
@@ -541,10 +662,51 @@ class _Multiplicador extends StatefulWidget {
 
 class _MultiplicadorState extends State<_Multiplicador> {
   late double _cidade = widget.t.multiplicadorCidade;
-  late final List<Zona> _zonas = [...widget.t.zonas];
+  late List<Zona> _zonas = [...widget.t.zonas];
   bool _salvando = false;
+  bool _conferindo = false;
+
+  static String _chaveDaZona(Zona z) => jsonEncode(z.toJson());
+
+  static String _chaveDoServidor(Tarifas t) => '${t.multiplicadorCidade}|${t.zonas.map(_chaveDaZona).join('|')}';
+
+  static String _vezes(double v) => '${v.toStringAsFixed(1).replaceAll('.', ',')}x';
+
+  static String _descreve(Zona z) => '${z.nome} (${_vezes(z.multiplicador)}, raio ${z.raioKm.toStringAsFixed(1).replaceAll('.', ',')} km)';
+
+  @override
+  void didUpdateWidget(_Multiplicador antigo) {
+    super.didUpdateWidget(antigo);
+    // Mudou no servidor (outra tela): mostra o de agora, nao grava o velho.
+    if (_chaveDoServidor(antigo.t) != _chaveDoServidor(widget.t)) {
+      _cidade = widget.t.multiplicadorCidade;
+      _zonas = [...widget.t.zonas];
+    }
+  }
+
+  List<String> _mudancas() {
+    final antigas = widget.t.zonas.map(_chaveDaZona).toSet();
+    final novas = _zonas.map(_chaveDaZona).toSet();
+    return [
+      if (_cidade != widget.t.multiplicadorCidade) 'Cidade toda: ${_vezes(widget.t.multiplicadorCidade)} → ${_vezes(_cidade)}',
+      for (final z in _zonas)
+        if (!antigas.contains(_chaveDaZona(z))) 'Zona nova: ${_descreve(z)}',
+      for (final z in widget.t.zonas)
+        if (!novas.contains(_chaveDaZona(z))) 'Zona retirada: ${_descreve(z)}',
+    ];
+  }
 
   Future<void> _salvar() async {
+    if (_salvando || _conferindo) return;
+    _conferindo = true;
+    final ok = await confirmarMudanca(
+      context,
+      titulo: 'Confira antes de salvar',
+      texto: 'Multiplicador dinâmico: vale a partir da próxima corrida.',
+      mudancas: _mudancas(),
+    );
+    _conferindo = false;
+    if (!ok || !mounted) return;
     setState(() => _salvando = true);
     try {
       final t = await widget.api.salvarMultiplicador(_cidade, _zonas);

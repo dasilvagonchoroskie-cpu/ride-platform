@@ -6,12 +6,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mobile_passenger/core/api/api_client.dart';
 import 'package:mobile_passenger/core/avisos.dart';
+import 'package:mobile_passenger/core/utils/geo.dart';
 import 'package:mobile_passenger/data/models/models.dart';
 import 'package:mobile_passenger/data/repositories/ride_repository.dart';
 import 'package:mobile_passenger/screens/account_screen.dart';
@@ -67,6 +69,7 @@ Object? _resposta(String metodo, String caminho, Map<String, dynamic>? corpo) {
 
 MockClient _servidor() => MockClient((http.Request r) async {
       pedidos.add('${r.method} ${r.url.path} ${r.body}');
+      if (sosFalha && r.url.path == '/api/safety/sos') throw http.ClientException('sem internet');
       final corpo = r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>?;
       return http.Response(
         jsonEncode({'success': true, 'data': _resposta(r.method, r.url.path, corpo)}),
@@ -97,6 +100,18 @@ Ride _aCaminho() => Ride.fromServer({
       },
       'vehicle': {'brand': 'Chevrolet', 'model': 'Prisma', 'color': 'Branco', 'plate': 'OBL3A45'},
     });
+
+/// Quando ligado, o "servidor" recusa o SOS (internet caindo, erro).
+bool sosFalha = false;
+bool gpsLigado = true;
+
+AppState _app(WidgetTester tester) => Provider.of<AppState>(tester.element(find.byType(SosScreen)), listen: false);
+
+Future<void> _panico(WidgetTester tester) async {
+  await tester.tap(find.text('PÂNICO'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
 
 /// Abre a tela com os mesmos "estados" do aplicativo de verdade.
 Future<(RideState, AuthState)> _abrir(WidgetTester tester, Widget tela, {Ride? corrida, UserProfile? usuario}) async {
@@ -139,6 +154,17 @@ void main() {
     SharedPreferences.setMockInitialValues({'ride.accessToken': 'token-de-teste'});
     mostrarRuasNoMapa = false;
     pedidos.clear();
+    sosFalha = false;
+    gpsLigado = true;
+    // O aparelho de teste responde ao GPS (sem permissao e sem leitura).
+    TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('flutter.baseflow.com/geolocator'),
+      (chamada) async => switch (chamada.method) {
+        'isLocationServiceEnabled' => gpsLigado,
+        'checkPermission' => 0,
+        _ => null,
+      },
+    );
     contatosNoServidor = [
       {'nome': 'Maria (irmã)', 'telefone': '+5564999991234'},
     ];
@@ -216,6 +242,9 @@ void main() {
   testWidgets('SOS: panico manda a posicao e a corrida; avisar contatos; 190 e 192', (tester) async {
     final (ride, _) = await _abrir(tester, const SosScreen(), corrida: _aCaminho());
     await tester.pumpAndSettle();
+    _app(tester)
+      ..coords = const Coords(-18.1, -49.4)
+      ..localizacaoReal = true;
     expect(find.text('PÂNICO'), findsOneWidget);
     expect(find.text('190 Polícia'), findsOneWidget);
     expect(find.text('192 SAMU'), findsOneWidget);
@@ -227,13 +256,118 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     final sos = pedidos.firstWhere((p) => p.startsWith('POST /api/safety/sos'));
     expect(sos, contains('"rideId":"11111111-1111-1111-1111-111111111111"'));
-    expect(sos, contains('"latitude"'));
+    expect(sos, contains('"latitude":-18.1'));
+    expect(sos, isNot(contains('posicaoAntiga')));
     expect(ride.sosId, isNotNull);
     expect(find.text('ENVIAR DE NOVO'), findsOneWidget);
     expect(find.text('SOS ativo'), findsNothing); // botao do mapa fica na outra tela
     await tester.tap(find.text('Parar de enviar minha localização'));
     await tester.pump();
     expect(ride.sosId, isNull);
+  });
+
+  testWidgets('SOS sem localizacao: o alerta sai sem inventar lugar', (tester) async {
+    final (ride, _) = await _abrir(tester, const SosScreen(), corrida: _aCaminho());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('o alerta vai sem o seu lugar'), findsOneWidget);
+    expect(find.textContaining('recebe sua localização'), findsNothing);
+    await _panico(tester);
+    final sos = pedidos.where((p) => p.startsWith('POST /api/safety/sos ')).single;
+    expect(sos, isNot(contains('latitude')));
+    expect(sos, isNot(contains('-18.0125')));
+    expect(sos, contains('"rideId"'));
+    expect(ride.sosId, isNotNull);
+    // 10 s depois: so pergunta se foi encerrado, sem mandar posicao.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 300));
+    final volta = pedidos.firstWhere((p) => p.contains('/location'));
+    expect(volta, endsWith(' {}'));
+    // O GPS chegou: a proxima remessa leva a posicao de agora.
+    pedidos.clear();
+    _app(tester)
+      ..coords = const Coords(-18.2, -49.5)
+      ..localizacaoReal = true;
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(pedidos.firstWhere((p) => p.contains('/location')), contains('"latitude":-18.2'));
+    ride.pararSos();
+  });
+
+  testWidgets('SOS so com a ultima posicao conhecida: vai marcada como antiga', (tester) async {
+    final (ride, _) = await _abrir(tester, const SosScreen(), corrida: _aCaminho());
+    await tester.pumpAndSettle();
+    _app(tester)
+      ..coords = const Coords(-18.3, -49.6)
+      ..posicaoGuardada = true;
+    await _panico(tester);
+    final sos = pedidos.where((p) => p.startsWith('POST /api/safety/sos ')).single;
+    expect(sos, contains('"latitude":-18.3'));
+    expect(sos, contains('"posicaoAntiga":true'));
+    expect(find.textContaining('pode estar desatualizada'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(pedidos.firstWhere((p) => p.contains('/location')), endsWith(' {}'));
+    ride.pararSos();
+  });
+
+  testWidgets('SOS com o GPS desligado no meio do uso: posicao vai como antiga', (tester) async {
+    final (ride, _) = await _abrir(tester, const SosScreen(), corrida: _aCaminho());
+    await tester.pumpAndSettle();
+    _app(tester)
+      ..coords = const Coords(-18.4, -49.7)
+      ..localizacaoReal = true;
+    gpsLigado = false;
+    await _panico(tester);
+    final sos = pedidos.where((p) => p.startsWith('POST /api/safety/sos ')).single;
+    expect(sos, contains('"posicaoAntiga":true'));
+    ride.pararSos();
+  });
+
+  testWidgets('SOS: toque repetido durante o envio nao manda dois', (tester) async {
+    final (ride, _) = await _abrir(tester, const SosScreen(), corrida: _aCaminho());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PÂNICO'));
+    await tester.tap(find.text('PÂNICO'), warnIfMissed: false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(pedidos.where((p) => p.startsWith('POST /api/safety/sos ')), hasLength(1));
+    ride.pararSos();
+  });
+
+  testWidgets('SOS recusado ou sem internet: manda ligar 190', (tester) async {
+    sosFalha = true;
+    final (ride, _) = await _abrir(tester, const SosScreen(), corrida: _aCaminho());
+    await tester.pumpAndSettle();
+    await _panico(tester);
+    await tester.pump(const Duration(seconds: 3)); // o app tenta mais uma vez
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('ligue 190'), findsOneWidget);
+    expect(ride.sosId, isNull);
+    expect(find.text('PÂNICO'), findsOneWidget); // pode tentar de novo
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  test('Mensagem aos contatos: so afirma o lugar quando sabe', () {
+    final agora = mensagemSos(posicao: (coords: const Coords(-18.1, -49.4), antiga: false), corrida: _aCaminho());
+    expect(agora, contains('Minha localização: https://maps.google.com/?q=-18.100000,-49.400000'));
+    final antiga = mensagemSos(posicao: (coords: const Coords(-18.1, -49.4), antiga: true));
+    expect(antiga, contains('Última localização conhecida (pode estar desatualizada)'));
+    final sem = mensagemSos(posicao: null, corrida: _aCaminho());
+    expect(sem, contains('Não consegui obter a minha localização.'));
+    expect(sem, isNot(contains('maps.google.com')));
+    expect(sem, contains('Rua Javari'));
+  });
+
+  test('Posicao do SOS: centro da cidade nunca vai', () {
+    final app = AppState(client: ApiClient(client: _servidor()));
+    expect(app.posicaoSos, isNull);
+    app.usarCentroDaCidade(const Coords(-18.0125, -49.3547));
+    expect(app.temPosicao, isTrue);
+    expect(app.posicaoSos, isNull);
+    app.localizacaoReal = true;
+    app.gpsParou = true;
+    expect(app.posicaoSos?.antiga, isTrue);
+    app.dispose();
   });
 
   testWidgets('SOS sem contatos: botao para cadastrar', (tester) async {

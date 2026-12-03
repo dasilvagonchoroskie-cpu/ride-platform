@@ -83,6 +83,7 @@ class CentralState extends ChangeNotifier {
         trocarSenha: u['trocarSenha'] == true,
         doisFatores: u['doisFatores'] == true,
         refazerDoisFatores: u['refazerDoisFatores'] == true,
+        duasEtapasObrigatorias: u['duasEtapasObrigatorias'] == true,
       );
       await AppStorage.write(AppStorage.adminUser, jsonEncode(admin!.toJson()));
       notifyListeners();

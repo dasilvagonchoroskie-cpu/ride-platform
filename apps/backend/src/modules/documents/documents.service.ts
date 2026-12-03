@@ -4,6 +4,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { BusinessException } from '../../common/errors/business.exception';
 import { buildPaginated, toSkip } from '../../common/dto/pagination.dto';
 import { StorageService } from '../../integrations/storage/storage.service';
+import { resumoDasFotos, situacaoDasFotos } from '../drivers/prazo-das-fotos';
 import { DriversService } from '../drivers/drivers.service';
 import { soArquivosDoBanco } from '../arquivos/arquivos.service';
 import { CaixaDeEntradaService } from '../../integrations/notifications/caixa-de-entrada.service';
@@ -108,6 +109,9 @@ export class DocumentsService {
       documents: await Promise.all(documents.map((doc) => this.withSignedUrl(doc))),
       progress,
       aprovadoPelaCentral,
+      ...resumoDasFotos(
+        aprovadoPelaCentral ? (await situacaoDasFotos(this.prisma, [driver.id])).get(driver.id) : undefined,
+      ),
     };
   }
 

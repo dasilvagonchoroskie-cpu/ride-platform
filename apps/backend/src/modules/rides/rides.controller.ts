@@ -123,7 +123,7 @@ export class RidesController {
   @Post()
   @ApiOperation({ summary: 'Chama a corrida e comeca a procurar motorista' })
   request(@CurrentUser('id') userId: string, @Body(new ZodValidationPipe(requestRideSchema)) body: never) {
-    return this.rides.pedir(userId, body);
+    return this.rides.pedir(userId, body, { umaChamada: true });
   }
 
   @Get('current')

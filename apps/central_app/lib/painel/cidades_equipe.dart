@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/theme/central_theme.dart';
 import '../data/painel.dart';
 import 'comuns.dart';
+import 'filiais.dart';
 import 'painel_state.dart';
 import '../core/mapa/busca.dart';
 
@@ -55,6 +56,19 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
     await context.read<PainelState>().carregarEu();
   }
 
+  Future<void> _chavesDaFilial(Praca c) async {
+    await showDialog<void>(context: context, barrierDismissible: false, builder: (_) => ChavesDaFilialDialog(api: _api, cidade: c));
+    // Rele do servidor: mostra o que ficou valendo de verdade.
+    if (mounted) await _carregar();
+  }
+
+  Future<void> _historico() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HistoricoDasFiliaisTela(api: _api)));
+    if (!mounted) return;
+    await _carregar();
+    if (mounted) await context.read<PainelState>().carregarEu();
+  }
+
   Future<void> _novaCidade() async {
     final dados = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => _NovaCidade(api: _api));
     if (dados == null || !mounted) return;
@@ -88,7 +102,12 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
     if (ok) await _carregar();
   }
 
+  /// Uma acao por vez: toque repetido nao manda o pedido duas vezes.
+  bool _mexendoNaEquipe = false;
+
   Future<void> _acaoOperador(ContaDaEquipe c, String acao) async {
+    if (_mexendoNaEquipe) return;
+    _mexendoNaEquipe = true;
     try {
       List<ContaDaEquipe>? nova;
       switch (acao) {
@@ -116,6 +135,15 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
           );
           if (cidade == null || !mounted) return;
           nova = await _api.mudarOperador(c.id, {'praca': cidade});
+        case 'duasEtapas':
+          final sim = await confirmar(
+            context,
+            'Zerar as duas etapas de ${c.nome}?',
+            'Use quando a pessoa perdeu o celular do autenticador. Ela sai da Central na hora e liga de novo no próximo acesso.',
+            sim: 'Zerar',
+          );
+          if (!sim || !mounted) return;
+          nova = await _api.mudarOperador(c.id, {'zerarDuasEtapas': true});
         case 'apagar':
           final sim = await confirmar(context, 'Apagar a conta de ${c.nome}?', 'A pessoa não entra mais na Central. Os registros do que ela fez ficam.');
           if (!sim || !mounted) return;
@@ -123,9 +151,13 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
       }
       if (!mounted) return;
       setState(() => _equipe = nova ?? _equipe);
-      avisar(context, 'Pronto.');
+      final desligou = acao == 'cidade' || acao == 'apagar' || (acao == 'bloquear' && c.ativo);
+      avisar(context, desligou ? 'Pronto. O que a filial podia mudar foi desligado.' : 'Pronto.');
+      if (desligou) await _carregar();
     } catch (e) {
       if (mounted) avisar(context, mensagemDe(e), erro: true);
+    } finally {
+      _mexendoNaEquipe = false;
     }
   }
 
@@ -157,19 +189,37 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
           for (final c in cidades)
             Card(
               color: AppColors.surface,
-              child: ListTile(
-                leading: Icon(Icons.location_city, color: c.ativa ? AppColors.primary : AppColors.textMuted),
-                title: Text(c.rotulo, style: AppText.bodyStrong),
-                subtitle: Text(
-                  '${c.ativa ? 'Atendendo' : 'Desligada'} · raio de ${c.raioKm.round()} km'
-                  '${c.whatsapp == null ? '' : ' · WhatsApp ${telefoneBonito(c.whatsapp)}'}'
-                  '\nCódigo de embarque: ${c.exigirCodigoEmbarque ? 'ligado' : 'desligado'}',
-                  style: AppText.caption.copyWith(color: AppColors.textMuted),
-                ),
-                trailing: const Icon(Icons.edit_outlined),
-                onTap: () => _editarCidade(c),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ListTile(
+                    leading: Icon(Icons.location_city, color: c.ativa ? AppColors.primary : AppColors.textMuted),
+                    title: Text(c.rotulo, style: AppText.bodyStrong),
+                    subtitle: Text(
+                      '${c.ativa ? 'Atendendo' : 'Desligada'} · raio de ${c.raioKm.round()} km'
+                      '${c.whatsapp == null ? '' : ' · WhatsApp ${telefoneBonito(c.whatsapp)}'}'
+                      '\nCódigo de embarque: ${c.exigirCodigoEmbarque ? 'ligado' : 'desligado'}'
+                      '\nChama motoristas até ${kmEmTexto(c.distanciaMaximaKm)} km do embarque'
+                      '\nA filial pode mudar: ${oQueEstaLiberado(c.permissoes)}',
+                      style: AppText.caption.copyWith(color: AppColors.textMuted),
+                    ),
+                    trailing: const Icon(Icons.edit_outlined),
+                    onTap: () => _editarCidade(c),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      key: ValueKey('chaves-${c.id}'),
+                      onPressed: () => _chavesDaFilial(c),
+                      icon: const Icon(Icons.key_outlined),
+                      label: const Text('O que a filial pode mudar'),
+                    ),
+                  ),
+                ],
               ),
             ),
+          const SizedBox(height: Spacing.sm),
+          OutlinedButton.icon(onPressed: _historico, icon: const Icon(Icons.history), label: const Text('Histórico de mudanças')),
           const SizedBox(height: Spacing.lg),
           Row(
             children: [
@@ -180,7 +230,9 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
           const SizedBox(height: Spacing.xs),
           Text(
             'O operador aprova motoristas, despacha corridas, atende SOS, faz recargas e tira relatórios da cidade dele. '
-            'Tarifas, cupons, comissão, cidades e limpeza só você muda.',
+            'Preços, distância de chamada e código de embarque ele só muda se você liberar na cidade. '
+            'Comissão, cupons, abrir cidades e limpeza só você. '
+            'No primeiro acesso ele precisa ligar a verificação em duas etapas.',
             style: AppText.caption.copyWith(color: AppColors.textMuted),
           ),
           const SizedBox(height: Spacing.sm),
@@ -191,7 +243,8 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
                 leading: Icon(c.dono ? Icons.verified_user : Icons.support_agent, color: c.ativo ? AppColors.primary : AppColors.danger),
                 title: Text(c.nome, style: AppText.bodyStrong),
                 subtitle: Text(
-                  '${c.dono ? 'Dono · todas as cidades' : 'Operador · ${c.pracaNome ?? c.praca ?? ''}'}${c.ativo ? '' : ' · BLOQUEADO'}\n${c.email}',
+                  '${c.dono ? 'Dono · todas as cidades' : 'Operador · ${c.pracaNome ?? c.praca ?? ''}'}${c.ativo ? '' : ' · BLOQUEADO'}\n${c.email}'
+                  '${c.duasEtapas == null ? '' : '\nDuas etapas: ${c.duasEtapas! ? 'ligada' : c.dono ? 'desligada (recomendado ligar em Configurações)' : 'ainda não ligou'}'}',
                   style: AppText.caption.copyWith(color: AppColors.textMuted),
                 ),
                 isThreeLine: true,
@@ -204,6 +257,7 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
                           const PopupMenuItem(value: 'senha', child: Text('Trocar a senha')),
                           const PopupMenuItem(value: 'cidade', child: Text('Mudar a cidade')),
                           PopupMenuItem(value: 'bloquear', child: Text(c.ativo ? 'Bloquear' : 'Liberar')),
+                          if (c.duasEtapas == true) const PopupMenuItem(value: 'duasEtapas', child: Text('Zerar as duas etapas')),
                           const PopupMenuItem(value: 'apagar', child: Text('Apagar a conta')),
                         ],
                       ),
@@ -254,6 +308,7 @@ class _NovaCidadeState extends State<_NovaCidade> {
   final _nome = TextEditingController();
   final _uf = TextEditingController();
   final _raio = TextEditingController(text: '30');
+  final _distancia = TextEditingController(text: '10');
   List<Lugar> _achados = const [];
   Lugar? _escolhido;
   bool _buscando = false;
@@ -262,7 +317,7 @@ class _NovaCidadeState extends State<_NovaCidade> {
 
   @override
   void dispose() {
-    for (final c in [_busca, _nome, _uf, _raio]) {
+    for (final c in [_busca, _nome, _uf, _raio, _distancia]) {
       c.dispose();
     }
     super.dispose();
@@ -303,6 +358,8 @@ class _NovaCidadeState extends State<_NovaCidade> {
     if (_nome.text.trim().length < 2) { setState(() => _erro = 'Digite o nome da cidade.'); return; }
     if (!RegExp(r'^[A-Za-z]{2}$').hasMatch(_uf.text.trim())) { setState(() => _erro = 'UF com 2 letras (ex.: GO, RS).'); return; }
     if (raio < 5 || raio > 300) { setState(() => _erro = 'Raio de 5 a 300 km.'); return; }
+    final distancia = kmDoTexto(_distancia.text);
+    if (distancia == null) { setState(() => _erro = erroDaDistancia); return; }
     Navigator.of(context).pop({
       'nome': _nome.text.trim(),
       'uf': _uf.text.trim().toUpperCase(),
@@ -310,6 +367,7 @@ class _NovaCidadeState extends State<_NovaCidade> {
       'longitude': l.coords.longitude,
       'raioKm': raio,
       'exigirCodigoEmbarque': _codigo,
+      'distanciaMaximaKm': distancia,
     });
   }
 
@@ -354,6 +412,7 @@ class _NovaCidadeState extends State<_NovaCidade> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'Raio atendido (km)', helperText: 'Até onde vão as corridas desta cidade, a partir do centro.'),
             ),
+            CampoDistanciaDaChamada(controller: _distancia),
             ChaveDoCodigoDeEmbarque(ligado: _codigo, aoMudar: (v) => setState(() => _codigo = v)),
             if (_erro != null) ...[
               const SizedBox(height: Spacing.sm),
@@ -370,6 +429,34 @@ class _NovaCidadeState extends State<_NovaCidade> {
   }
 }
 
+const erroDaDistancia = 'Distância para chamar: de 0,3 a 50 km.';
+
+/// "1,5" ou "1.5" em km; nulo se estiver fora de 0,3 a 50.
+double? kmDoTexto(String texto) {
+  final km = double.tryParse(texto.trim().replaceAll(',', '.'));
+  return km == null || !(km >= 0.3 && km <= 50) ? null : km;
+}
+
+String kmEmTexto(double km) => km == km.roundToDouble() ? km.round().toString() : km.toString().replaceAll('.', ',');
+
+/// Ate que distancia do embarque o motorista e chamado.
+class CampoDistanciaDaChamada extends StatelessWidget {
+  const CampoDistanciaDaChamada({super.key, required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(
+          labelText: 'Chamar motoristas até (km)',
+          helperText: 'Distância em linha reta do embarque. Só o mais próximo é chamado.',
+          helperMaxLines: 2,
+        ),
+      );
+}
+
 class _EditarCidade extends StatefulWidget {
   const _EditarCidade({required this.cidade});
 
@@ -381,6 +468,7 @@ class _EditarCidade extends StatefulWidget {
 
 class _EditarCidadeState extends State<_EditarCidade> {
   late final _raio = TextEditingController(text: widget.cidade.raioKm.round().toString());
+  late final _distancia = TextEditingController(text: kmEmTexto(widget.cidade.distanciaMaximaKm));
   late final _whatsapp = TextEditingController(text: widget.cidade.whatsapp ?? '');
   late bool _ativa = widget.cidade.ativa;
   late bool _codigo = widget.cidade.exigirCodigoEmbarque;
@@ -390,6 +478,7 @@ class _EditarCidadeState extends State<_EditarCidade> {
   @override
   void dispose() {
     _raio.dispose();
+    _distancia.dispose();
     _whatsapp.dispose();
     super.dispose();
   }
@@ -399,8 +488,11 @@ class _EditarCidadeState extends State<_EditarCidade> {
     final zap = _whatsapp.text.replaceAll(RegExp(r'\D'), '');
     if (raio < 5 || raio > 300) { setState(() => _erro = 'Raio de 5 a 300 km.'); return; }
     if (zap.isNotEmpty && (zap.length < 10 || zap.length > 13)) { setState(() => _erro = 'WhatsApp com DDD (só números).'); return; }
+    final distancia = kmDoTexto(_distancia.text);
+    if (distancia == null) { setState(() => _erro = erroDaDistancia); return; }
     Navigator.of(context).pop({
       'raioKm': raio,
+      'distanciaMaximaKm': distancia,
       'ativa': _ativa,
       'whatsapp': zap.isEmpty ? null : (zap.length <= 11 ? '55$zap' : zap),
       'fonteBusca': _fonte,
@@ -424,6 +516,7 @@ class _EditarCidadeState extends State<_EditarCidade> {
             ),
             ChaveDoCodigoDeEmbarque(ligado: _codigo, aoMudar: (v) => setState(() => _codigo = v)),
             TextField(controller: _raio, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Raio atendido (km)')),
+            CampoDistanciaDaChamada(controller: _distancia),
             TextField(
               controller: _whatsapp,
               keyboardType: TextInputType.phone,
@@ -550,8 +643,8 @@ class _NovoOperadorState extends State<_NovoOperador> {
   }
 }
 
-/// Liga ou desliga o codigo de embarque da cidade (so o dono muda; o
-/// servidor confere).
+/// Liga ou desliga o codigo de embarque da cidade (o dono, ou o operador
+/// com a chave liberada pela matriz; o servidor confere).
 class ChaveDoCodigoDeEmbarque extends StatelessWidget {
   const ChaveDoCodigoDeEmbarque({super.key, required this.ligado, required this.aoMudar});
 

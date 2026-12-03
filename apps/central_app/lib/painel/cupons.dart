@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/theme/central_theme.dart';
 import '../widgets/ui.dart';
+import '../widgets/dinheiro.dart';
 import '../data/painel.dart';
 import 'comuns.dart';
 import 'painel_state.dart';
@@ -99,9 +100,10 @@ class _NovoCupom extends StatefulWidget {
 class _NovoCupomState extends State<_NovoCupom> {
   final _codigo = TextEditingController();
   final _descricao = TextEditingController();
-  final _valor = TextEditingController();
-  final _teto = TextEditingController();
-  final _minimo = TextEditingController();
+  final _percentualTexto = TextEditingController();
+  final _valor = ControleDeDinheiro();
+  final _teto = ControleDeDinheiro();
+  final _minimo = ControleDeDinheiro();
   final _usos = TextEditingController(text: '100');
   final _porPessoa = TextEditingController(text: '1');
   bool _percentual = false;
@@ -110,7 +112,7 @@ class _NovoCupomState extends State<_NovoCupom> {
 
   @override
   void dispose() {
-    for (final c in [_codigo, _descricao, _valor, _teto, _minimo, _usos, _porPessoa]) {
+    for (final c in [_codigo, _descricao, _percentualTexto, _valor, _teto, _minimo, _usos, _porPessoa]) {
       c.dispose();
     }
     super.dispose();
@@ -118,7 +120,7 @@ class _NovoCupomState extends State<_NovoCupom> {
 
   Future<void> _salvar() async {
     final codigo = _codigo.text.trim().toUpperCase();
-    final valor = _percentual ? int.tryParse(_valor.text.trim()) : centavos(_valor.text);
+    final valor = _percentual ? int.tryParse(_percentualTexto.text.trim()) : _valor.cents;
     if (!RegExp(r'^[A-Z0-9]{3,30}$').hasMatch(codigo)) {
       avisar(context, 'Código com 3 a 30 letras e números, sem espaço.', erro: true);
       return;
@@ -135,8 +137,8 @@ class _NovoCupomState extends State<_NovoCupom> {
         if (_descricao.text.trim().isNotEmpty) 'description': _descricao.text.trim(),
         'discountType': _percentual ? 'PERCENT' : 'FIXED',
         'discountValue': valor,
-        if (_percentual && centavos(_teto.text) != null) 'maxDiscountCents': centavos(_teto.text),
-        'minFareCents': centavos(_minimo.text) ?? 0,
+        if (_percentual && _teto.cents > 0) 'maxDiscountCents': _teto.cents,
+        'minFareCents': _minimo.cents,
         'maxUses': int.tryParse(_usos.text) ?? 100,
         'maxUsesPerUser': int.tryParse(_porPessoa.text) ?? 1,
         if (_ate != null) 'expiresAt': _ate!.toUtc().toIso8601String(),
@@ -164,25 +166,18 @@ class _NovoCupomState extends State<_NovoCupom> {
             selected: {_percentual},
             onSelectionChanged: (s) => setState(() => _percentual = s.first),
           ),
-          TextField(
-            controller: _valor,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: AppText.body,
-            decoration: InputDecoration(labelText: _percentual ? 'Desconto (%)' : 'Desconto (R\$)'),
-          ),
           if (_percentual)
             TextField(
-              controller: _teto,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              controller: _percentualTexto,
+              keyboardType: TextInputType.number,
               style: AppText.body,
-              decoration: const InputDecoration(labelText: 'Desconto máximo (R\$, opcional)'),
-            ),
-          TextField(
-            controller: _minimo,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: AppText.body,
-            decoration: const InputDecoration(labelText: 'Corrida mínima para usar (R\$, opcional)'),
-          ),
+              decoration: const InputDecoration(labelText: 'Desconto (%)'),
+            )
+          else
+            CampoDinheiro(controller: _valor, rotulo: 'Desconto (R\$)'),
+          if (_percentual)
+            CampoDinheiro(controller: _teto, rotulo: 'Desconto máximo (R\$, opcional)', ajuda: '0,00 = sem limite.'),
+          CampoDinheiro(controller: _minimo, rotulo: 'Corrida mínima para usar (R\$, opcional)', ajuda: '0,00 = qualquer corrida.'),
           Row(
             children: [
               Expanded(child: TextField(controller: _usos, keyboardType: TextInputType.number, style: AppText.body, decoration: const InputDecoration(labelText: 'Total de usos'))),

@@ -199,7 +199,6 @@ export class DoisFatoresService {
     });
     // R5: ligou de novo depois do procedimento excepcional: a Central libera.
     delete meta.refazerDoisFatores;
-    this.pracas?.esquecerEscopo(userId);
     await this.gravar(userId, meta, {
       ativo: true,
       segredo: cifrar(segredo, this.mestre),
@@ -207,6 +206,7 @@ export class DoisFatoresService {
       recuperacao: recuperacao.map(resumo),
       ultimoPasso: passo,
     });
+    this.pracas?.esquecerEscopo(userId);
     return { ativo: true, recuperacao };
   }
 
@@ -215,8 +215,12 @@ export class DoisFatoresService {
     const u = await this.conta(userId);
     const meta = metaDe(u.metadata);
     if (!meta.doisFatores?.ativo) return { ativo: false };
+    if (typeof meta.praca === 'string' && meta.praca) {
+      throw BusinessException.forbidden('Operador de cidade precisa manter a verificacao em duas etapas ligada.');
+    }
     if (!(await this.conferirEGastar(userId, meta, codigo))) throw BusinessException.validation('Codigo errado.');
     await this.gravar(userId, metaDe((await this.conta(userId)).metadata), undefined);
+    this.pracas?.esquecerEscopo(userId);
     return { ativo: false };
   }
 

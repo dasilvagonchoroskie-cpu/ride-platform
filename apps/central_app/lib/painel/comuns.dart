@@ -26,15 +26,6 @@ String telefoneBonito(String? t) {
   return t;
 }
 
-/// Reais digitados ("12,50") para centavos.
-int? centavos(String texto) {
-  final limpo = texto.trim().replaceAll('R\$', '').replaceAll(' ', '').replaceAll('.', '').replaceAll(',', '.');
-  final v = double.tryParse(limpo);
-  return v == null ? null : (v * 100).round();
-}
-
-String paraReais(int cents) => (cents / 100).toStringAsFixed(2).replaceAll('.', ',');
-
 /// Texto do erro para mostrar na tela (o motivo que o servidor mandou).
 String mensagemDe(Object e) {
   if (e is ApiException && e.code == 'MAPA_LIMITE') {
@@ -70,6 +61,36 @@ Future<bool> tentar(BuildContext context, Future<void> Function() acao, {String?
     if (context.mounted) avisar(context, 'Não deu certo: $e', erro: true);
   }
   return false;
+}
+
+/// Confere antes de mudar preco (protege de erro de digitacao). So volta
+/// true com o toque em "Confirmar". [mudancas] nulo: so a explicacao;
+/// vazio: avisa que nenhum valor mudou.
+Future<bool> confirmarMudanca(BuildContext context, {required String titulo, required String texto, List<String>? mudancas}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (d) => AlertDialog(
+      title: Text(titulo),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(texto, style: AppText.body),
+          if (mudancas != null) const SizedBox(height: Spacing.sm),
+          if (mudancas != null && mudancas.isEmpty) Text('Nenhum valor mudou.', style: AppText.bodyStrong),
+          for (final m in mudancas ?? const <String>[])
+            Padding(padding: const EdgeInsets.only(top: Spacing.xs), child: Text(m, style: AppText.bodyStrong)),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.of(d).pop(true), child: const Text('Confirmar')),
+      ],
+    ),
+  );
+  return ok == true;
 }
 
 /// Pede um texto (motivo, justificativa). Devolve null se cancelar.

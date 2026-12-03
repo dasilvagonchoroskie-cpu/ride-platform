@@ -60,6 +60,15 @@ class PainelState extends ChangeNotifier {
 
   /// Pedido de exclusao de conta pela pagina da internet (11/10/2026).
   AprovacaoResumo? exclusaoNova;
+
+  /// Uma filial mudou preco ou ajuste e a matriz ainda nao viu.
+  AvisoDaFilial? filialNova;
+  String? _filialVista;
+  bool _filialVistaLida = false;
+  static const String _chaveFilialVista = 'central.filialVista';
+
+  /// O servidor passou a pedir algo da conta (senha nova ou as duas etapas).
+  bool contaPrecisaDeAtencao = false;
   final Map<String, String?> _vistos = {};
   bool _vistosLidos = false;
   static const String chaveAlteracaoVista = 'central.alteracaoVista';
@@ -68,8 +77,8 @@ class PainelState extends ChangeNotifier {
 
   Coords get centro {
     // Cidade escolhida no topo (Evandro, 11/10/2026): o mapa vai para ela.
-    final cidade = pracaNaTela;
-    if (cidade != null && temPosicao(cidade)) return cidade.posicao;
+    final cidade = cidadeDoMapa;
+    if (cidade != null) return cidade.posicao;
     if (PosicaoDoAparelho.atual != null) return PosicaoDoAparelho.atual!;
     if (motoristas.any((m) => m.posicao != null)) return motoristas.firstWhere((m) => m.posicao != null).posicao!;
     if (corridas.isNotEmpty) return corridas.first.embarque;
@@ -102,6 +111,14 @@ class PainelState extends ChangeNotifier {
 
   bool get dono => eu?.dono ?? true;
 
+  /// O que a matriz liberou para a cidade deste operador.
+  PermissoesDaFilial get filialPode =>
+      eu == null || eu!.dono ? const PermissoesDaFilial() : (eu!.pracas.firstOrNull?.permissoes ?? const PermissoesDaFilial());
+
+  /// Quando [eu] foi lido (o operador reconfere: a matriz muda as chaves).
+  DateTime? _euLidoEm;
+  static const Duration releituraDoOperador = Duration(seconds: 20);
+
   /// Cidade escolhida pelo dono (null = todas as cidades).
   String? get pracaEscolhida => api.praca;
 
@@ -120,6 +137,13 @@ class PainelState extends ChangeNotifier {
     final id = e.dono ? api.praca : e.praca;
     if (id == null) return e.dono ? null : e.pracas.firstOrNull;
     return e.pracas.where((p) => p.id == id).firstOrNull;
+  }
+
+  /// Cidade que o mapa mostra inteira (Evandro, 27/11/2026): a da tela, ou a
+  /// unica que existe. null = "Todas as cidades" ou cidade sem posicao.
+  Praca? get cidadeDoMapa {
+    final cidade = pracaNaTela ?? (eu?.pracas.length == 1 ? eu!.pracas.first : null);
+    return cidade != null && temPosicao(cidade) ? cidade : null;
   }
 
   /// "Todas as cidades" do dono: cada cidade vira um ponto no mapa (toque
@@ -163,6 +187,7 @@ class PainelState extends ChangeNotifier {
   Future<void> carregarEu() async {
     try {
       eu = await api.eu();
+      _euLidoEm = DateTime.now();
       if (eu!.dono) {
         final guardada = await AppStorage.read(_chavePraca);
         api.praca = guardada != null && eu!.pracas.any((p) => p.id == guardada) ? guardada : null;
@@ -205,6 +230,11 @@ class PainelState extends ChangeNotifier {
   void parar() {
     _vigia?.cancel();
     _vigia = null;
+    // A proxima conta que entrar nao herda as permissoes desta.
+    eu = null;
+    _euLidoEm = null;
+    filialNova = null;
+    contaPrecisaDeAtencao = false;
     Alarme.parar();
   }
 
@@ -215,6 +245,12 @@ class PainelState extends ChangeNotifier {
       return;
     }
     _consultando = true;
+    // Sem saber quem e (falhou ao abrir) ou operador: reconfere de tempos em
+    // tempos, para as abas acompanharem o que a matriz liga e desliga.
+    if (_vigia != null &&
+        (eu == null || (!eu!.dono && DateTime.now().difference(_euLidoEm ?? DateTime(2000)) >= releituraDoOperador))) {
+      await carregarEu();
+    }
     final praca = api.praca;
     try {
       final r = await Future.wait([
@@ -240,8 +276,10 @@ class PainelState extends ChangeNotifier {
       await _conferirPendente();
       await _conferirDocumentoNovo();
       await _conferirAprovacoesNovas();
+      await _conferirFilial();
       _falhasSeguidas = 0;
     } on ApiException catch (e) {
+      if (e.code == 'REFAZER_DOIS_FATORES' || e.code == 'SENHA_PROVISORIA') contaPrecisaDeAtencao = true;
       _falhou(e.code == 'NETWORK_ERROR'
           ? 'Sem internet no celular agora. Tentando de novo…'
           : e.message);
@@ -352,6 +390,39 @@ class PainelState extends ChangeNotifier {
         id: x.id,
       );
     }
+  }
+
+  /// Uma filial mudou algo? Avisa a matriz uma vez.
+  Future<void> _conferirFilial() async {
+    if (!_filialVistaLida) {
+      try {
+        _filialVista = await AppStorage.read(_chaveFilialVista);
+      } catch (_) {}
+      _filialVistaLida = true;
+    }
+    final ultima = indicadores.ultimaMudancaDeFilial;
+    if (ultima == null || ultima.id.isEmpty) {
+      filialNova = null;
+      return;
+    }
+    if (ultima.id == _filialVista || ultima.id == filialNova?.id) return;
+    filialNova = ultima;
+    await Alarme.aviso(
+      'A filial de ${ultima.cidade} mudou algo',
+      '${ultima.titulo}${ultima.linhas.isEmpty ? '' : ': ${ultima.linhas.first}'}. Toque para conferir.',
+      id: ultima.id,
+    );
+  }
+
+  Future<void> marcarFilialVista() async {
+    final item = filialNova;
+    if (item == null) return;
+    _filialVista = item.id;
+    filialNova = null;
+    try {
+      await AppStorage.write(_chaveFilialVista, item.id);
+    } catch (_) {}
+    notifyListeners();
   }
 
   /// A pessoa viu o aviso (mudanca de dados ou saque).

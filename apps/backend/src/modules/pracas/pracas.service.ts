@@ -5,8 +5,17 @@ import type { AuthenticatedUser } from '../../common/decorators/current-user.dec
 import { PrismaService } from '../../database/prisma.service';
 import { CHAVE_PRACAS, caixaDaPraca, lerListaDePracas, pracaDoPonto } from './pracas.store';
 import type { Praca } from './pracas.store';
+import { chaveCidade, lerCidades } from '../operacao/operacao.store';
 
 type Meta = Record<string, unknown>;
+
+interface ContaDaCentral {
+  praca: string | null;
+  provisoria: boolean;
+  refazer2fa: boolean;
+  /** Operador sem a verificacao em duas etapas ligada. */
+  falta2fa: boolean;
+}
 
 /**
  * Quem ve o que na Central, por cidade (praca).
@@ -21,7 +30,7 @@ export class PracasService {
   constructor(private readonly prisma: PrismaService) {}
 
   private cache: { em: number; lista: Praca[] } | null = null;
-  private readonly escopos = new Map<string, { em: number; praca: string | null; provisoria: boolean; refazer2fa: boolean }>();
+  private readonly escopos = new Map<string, ContaDaCentral & { em: number }>();
   private motoristas: { em: number; mapa: Map<string, string | null> } | null = null;
 
   // ------------------------------------------------------------------
@@ -78,7 +87,12 @@ export class PracasService {
     return (await this.contaDaCentral(userId)).refazer2fa;
   }
 
-  private async contaDaCentral(userId: string): Promise<{ praca: string | null; provisoria: boolean; refazer2fa: boolean }> {
+  /** Matriz e filiais (27/11/2026): operador so usa a Central com duas etapas ligadas. */
+  async faltaDoisFatores(userId: string): Promise<boolean> {
+    return (await this.contaDaCentral(userId)).falta2fa;
+  }
+
+  private async contaDaCentral(userId: string): Promise<ContaDaCentral> {
     const c = this.escopos.get(userId);
     if (c && Date.now() - c.em < 60_000) return c;
     const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { metadata: true, role: true } });
@@ -89,6 +103,7 @@ export class PracasService {
       praca,
       provisoria: u?.role === UserRole.ADMIN && meta.senhaProvisoria === true,
       refazer2fa: u?.role === UserRole.ADMIN && meta.refazerDoisFatores === true,
+      falta2fa: !!praca && (meta.doisFatores as { ativo?: unknown } | undefined)?.ativo !== true,
     };
     this.escopos.set(userId, r);
     return r;
@@ -139,13 +154,25 @@ export class PracasService {
     return { pickupLat: { gte: c.latMin, lte: c.latMax }, pickupLng: { gte: c.lngMin, lte: c.lngMax } };
   }
 
-  /** Filtro dos alertas de SOS da praca (pela posicao do alerta). */
+  /**
+   * Filtro dos alertas de SOS da praca: onde a pessoa esta OU a corrida que
+   * embarcou na cidade. Sem posicao e sem corrida, o do motorista da cidade.
+   */
   async ondeSos(praca: string | null): Promise<Prisma.SafetyEventWhereInput> {
     if (!praca) return {};
     const p = await this.buscar(praca);
     if (!p) return { id: { in: [] } };
     const c = caixaDaPraca(p);
-    return { latitude: { gte: c.latMin, lte: c.latMax }, longitude: { gte: c.lngMin, lte: c.lngMax } };
+    const lat = { gte: c.latMin, lte: c.latMax };
+    const lng = { gte: c.lngMin, lte: c.lngMax };
+    const motoristas = await this.idsDeMotoristas(praca);
+    return {
+      OR: [
+        { latitude: lat, longitude: lng },
+        { ride: { is: { pickupLat: lat, pickupLng: lng } } },
+        { latitude: null, rideId: null, user: { is: { driver: { is: { id: { in: motoristas ?? [] } } } } } },
+      ],
+    };
   }
 
   /** Praca de cada motorista: a escolhida no cadastro ou, sem ela, onde ele esta. */
@@ -189,12 +216,27 @@ export class PracasService {
     return (await this.doPonto({ latitude: r.pickupLat, longitude: r.pickupLng }))?.id ?? null;
   }
 
+  /** Nome da cidade de trabalho como aparece na lista do app do passageiro. */
+  private async cidadeDoPassageiro(id: string): Promise<string | null> {
+    const praca = (await this.listar()).find((p) => p.id === id);
+    if (!praca) return null;
+    const cidades = await lerCidades(this.prisma);
+    if (cidades.length === 0) return praca.nome;
+    const nomes = new Set([chaveCidade(praca.nome), chaveCidade(`${praca.nome} - ${praca.uf}`)]);
+    return cidades.find((c) => nomes.has(chaveCidade(c))) ?? null;
+  }
+
   /** Grava a praca do motorista (cadastro dele ou escolha do dono). */
   async definirPracaDoMotorista(userId: string, praca: string | null): Promise<void> {
     const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { metadata: true } });
     const meta = { ...((u?.metadata ?? {}) as Meta) };
     if (praca) meta.praca = praca;
     else delete meta.praca;
+    // Quem abrir o app do passageiro ja encontra a cidade preenchida.
+    if (praca && !meta.cidade) {
+      const cidade = await this.cidadeDoPassageiro(praca);
+      if (cidade) meta.cidade = cidade;
+    }
     await this.prisma.user.update({ where: { id: userId }, data: { metadata: meta as never } });
     this.motoristas = null;
   }

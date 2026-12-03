@@ -44,6 +44,7 @@ function montar(
     setting: { findMany: jest.fn(async () => opcoes.settings ?? []) },
     auditLog: {
       findFirst: jest.fn(async () => (opcoes.presencial ? { id: 'a1' } : null)),
+      findMany: jest.fn(async () => []),
       create: jest.fn(async () => ({})),
     },
     driver: { findUnique: jest.fn(async () => ({ id: 'd1', user: {}, vehicles: [], wallet: null })) },

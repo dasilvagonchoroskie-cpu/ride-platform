@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/utils/geo.dart';
 import '../state/driver_state.dart';
 
 /// Seguranca / SOS: um botao grande. Ao apertar, manda a posicao para a
@@ -19,6 +20,7 @@ class _SosScreenState extends State<SosScreen> {
   bool _enviando = false;
 
   Future<void> _acionar() async {
+    if (_enviando) return; // dois toques antes de a tela redesenhar
     setState(() => _enviando = true);
     final ok = await context.read<DriverState>().acionarSos();
     if (!mounted) return;
@@ -30,10 +32,29 @@ class _SosScreenState extends State<SosScreen> {
     }
   }
 
+  /// O texto nunca promete uma localizacao que o app nao tem.
+  String _explicacao(bool ativo, PosicaoSos? posicao) {
+    if (posicao == null) {
+      return ativo
+          ? 'Alerta enviado para a Central SEM a sua localização. Ligue o GPS e, ao ligar 190, diga onde está.'
+          : 'Sem localização: o alerta vai sem o seu lugar. Ligue o GPS e, ao ligar 190, diga onde está.';
+    }
+    if (posicao.antiga) {
+      return ativo
+          ? 'Alerta enviado com a última localização conhecida, que pode estar desatualizada. Ligue o GPS.'
+          : 'Sem GPS agora: vai a última localização conhecida, que pode estar desatualizada. Ligue o GPS.';
+    }
+    return ativo
+        ? 'Alerta enviado para a Central. Sua localização está sendo enviada a cada 10 segundos.'
+        : 'Em perigo? Aperte o botão. A Central recebe sua localização na hora e um alarme toca lá.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = context.watch<DriverState>();
     final ativo = d.sosId != null;
+    final posicao = d.posicaoSos;
+    final semAtual = posicao == null || posicao.antiga;
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(title: const Text('Segurança')),
@@ -43,11 +64,9 @@ class _SosScreenState extends State<SosScreen> {
           child: Column(
             children: [
               Text(
-                ativo
-                    ? 'Alerta enviado para a Central. Sua localização está sendo enviada a cada 10 segundos.'
-                    : 'Em perigo? Aperte o botão. A Central recebe sua localização na hora e um alarme toca lá.',
+                _explicacao(ativo, posicao),
                 textAlign: TextAlign.center,
-                style: AppText.body.copyWith(color: ativo ? AppColors.danger : AppColors.textMuted),
+                style: AppText.body.copyWith(color: ativo || semAtual ? AppColors.danger : AppColors.textMuted),
               ),
               const SizedBox(height: Spacing.xxl),
               SizedBox(
@@ -76,7 +95,7 @@ class _SosScreenState extends State<SosScreen> {
               if (ativo)
                 OutlinedButton(
                   onPressed: d.pararSos,
-                  child: const Text('Parar de enviar minha localização'),
+                  child: Text(semAtual ? 'Parar de acompanhar o alerta' : 'Parar de enviar minha localização'),
                 ),
               const SizedBox(height: Spacing.lg),
               Row(

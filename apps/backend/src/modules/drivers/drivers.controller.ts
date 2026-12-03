@@ -5,7 +5,9 @@ import {
   setOnlineStatusSchema,
   updateDriverLocationSchema,
   updateDriverSchema,
+  formasDePagamentoSchema,
   UserRole,
+  type FormaDoMotorista,
 } from '@ride/shared';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -36,6 +38,15 @@ export class DriversController {
   @ApiOperation({ summary: 'Atualiza dados do motorista (CNH, chave Pix)' })
   update(@CurrentUser('id') userId: string, @Body(new ZodValidationPipe(updateDriverSchema)) body: never) {
     return this.drivers.updateMe(userId, body);
+  }
+
+  @Patch('me/formas-de-pagamento')
+  @ApiOperation({ summary: 'Escolhe as formas de pagamento que o motorista recebe' })
+  formasDePagamento(
+    @CurrentUser('id') userId: string,
+    @Body(new ZodValidationPipe(formasDePagamentoSchema)) body: { formasDePagamento: FormaDoMotorista[] },
+  ) {
+    return this.drivers.mudarFormasDePagamento(userId, body.formasDePagamento);
   }
 
   @Patch('me/online')

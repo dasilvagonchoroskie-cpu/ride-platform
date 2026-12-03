@@ -4,11 +4,13 @@ import 'package:provider/provider.dart';
 import '../core/api/api_client.dart';
 import '../core/avisos.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/cidade.dart';
 import '../core/utils/formatters.dart';
 import '../core/utils/geo.dart';
 import '../data/models/driver_models.dart';
 import '../state/driver_state.dart';
 import '../widgets/categoria.dart';
+import '../widgets/formas_de_pagamento.dart';
 import '../widgets/ui.dart';
 
 /// Cadastro em 3 etapas: dados pessoais, veiculo e documentos.
@@ -34,6 +36,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   /// Cidade onde vai trabalhar (so pergunta se a operacao tiver mais de uma).
   String? _praca;
+  /// O que ele recebe: comeca com tudo marcado.
+  Set<String> _formas = {for (final (codigo, _) in formasQueOMotoristaRecebe) codigo};
 
   // Sem exemplos preenchidos: antes vinha "Toyota Corolla ABC1D23" e um
   // motorista com pressa podia mandar o carro errado para a Central.
@@ -63,18 +67,43 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final digitado = driver.telefoneParaCadastro;
     if (_semTelefone && digitado != null) _telefone.text = telefoneBonito(digitado);
     final nome = driver.profile?.name ?? '';
-    // A conta nasce como "Motorista 1234" (ou "Passageiro 1234"): isso nao e nome.
-    if (nome.isNotEmpty && !nome.startsWith('Motorista') && !nome.startsWith('Passageiro')) _nome.text = nome;
+    _preencherNome(nome);
     _email.text = driver.email ?? '';
     // Conta de passageiro ja tem CPF: vem preenchido (os mesmos dados).
-    final cpfConta = driver.cpfConta;
-    if (cpfConta != null && cpfConta.length == 11) {
-      _cpf.text = '${cpfConta.substring(0, 3)}.${cpfConta.substring(3, 6)}.${cpfConta.substring(6, 9)}-${cpfConta.substring(9)}';
-    }
-    driver.carregarPracas();
+    _preencherCpf(driver.cpfConta);
+    _completarComDadosDaConta(driver);
     driver.carregarCategorias();
     _categoria = driver.categoriaDoCadastro ?? 'CARRO';
     _ehMoto = _categoria.toUpperCase().contains('MOTO');
+  }
+
+  void _preencherNome(String? nome) {
+    // A conta nasce como "Motorista 1234" (ou "Passageiro 1234"): isso nao e nome.
+    if (_nome.text.isNotEmpty || nome == null || nome.isEmpty) return;
+    if (nome.startsWith('Motorista') || nome.startsWith('Passageiro')) return;
+    _nome.text = nome;
+  }
+
+  void _preencherCpf(String? c) {
+    if (_cpf.text.isNotEmpty || c == null || c.length != 11) return;
+    _cpf.text = '${c.substring(0, 3)}.${c.substring(3, 6)}.${c.substring(6, 9)}-${c.substring(9)}';
+  }
+
+  /// Completa o que ainda esta vazio com a conta do servidor (quem ja se
+  /// cadastrou no app do passageiro). Nunca apaga o que a pessoa digitou.
+  Future<void> _completarComDadosDaConta(DriverState driver) async {
+    final cidades = driver.carregarPracas();
+    final conta = await driver.buscarDadosDaConta();
+    await cidades;
+    if (!mounted || conta == null) return;
+    setState(() {
+      _preencherNome(conta.nome);
+      if (_email.text.isEmpty) _email.text = conta.email ?? '';
+      _preencherCpf(conta.cpf);
+      // A conta ja tem telefone: o campo nao precisa mais ser pedido.
+      if (_semTelefone && (conta.telefone ?? '').isNotEmpty) _semTelefone = false;
+      _praca ??= pracaDaCidade(conta.cidade, driver.pracas);
+    });
   }
 
   @override
@@ -113,6 +142,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
     if (context.read<DriverState>().pracas.length > 1 && _praca == null) {
       setState(() => _error = 'Escolha a cidade onde vai trabalhar.');
+      return;
+    }
+    if (_formas.isEmpty) {
+      setState(() => _error = 'Marque pelo menos uma forma de pagamento que você recebe.');
       return;
     }
 
@@ -207,6 +240,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         cnhCategory: _cnhCategory,
         cnhExpiresAt: _cnhExpiry.text,
         praca: _praca,
+        formasDePagamento: formasEmOrdem(_formas),
       );
     } finally {
       if (mounted) setState(() => _enviando = false);
@@ -468,6 +502,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ],
           ),
         ],
+        const SizedBox(height: Spacing.md),
+        Text('COMO VOCÊ RECEBE', style: AppText.label.copyWith(color: AppColors.textMuted)),
+        Text('Você só recebe chamado com uma forma marcada.', style: AppText.caption.copyWith(color: AppColors.textMuted)),
+        EscolhaDeFormas(escolhidas: _formas, aoMudar: (novas) => setState(() => _formas = novas)),
         if (_error != null) ...[
           const SizedBox(height: Spacing.sm),
           Text(_error!, style: AppText.caption.copyWith(color: AppColors.danger)),

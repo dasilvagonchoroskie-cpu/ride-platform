@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -41,6 +43,21 @@ class BotaoSos extends StatelessWidget {
   }
 }
 
+/// Mensagem para os contatos: o link do mapa, o motorista e o carro.
+String mensagemSos({required PosicaoSos? posicao, Ride? corrida}) {
+  final m = corrida?.driver;
+  return [
+    'SOS! Estou numa corrida da ${Marca.nome} e preciso de ajuda.',
+    if (posicao == null)
+      'Não consegui obter a minha localização.'
+    else
+      '${posicao.antiga ? 'Última localização conhecida (pode estar desatualizada)' : 'Minha localização'}: '
+          'https://maps.google.com/?q=${posicao.coords.latitude.toStringAsFixed(6)},${posicao.coords.longitude.toStringAsFixed(6)}',
+    if (m != null) 'Motorista: ${m.name} · ${m.vehicle} ${m.color} · placa ${m.plate}',
+    if (corrida != null) 'Corrida ${corrida.code}: de ${corrida.pickup.address} para ${corrida.dropoff.address}',
+  ].join('\n');
+}
+
 /// Seguranca do passageiro: botao de panico (a Central recebe a posicao e
 /// um alarme toca la), aviso aos contatos de emergencia pelo WhatsApp e
 /// atalhos para 190 e 192.
@@ -70,34 +87,30 @@ class _SosScreenState extends State<SosScreen> {
     }
   }
 
-  Coords _posicao() => context.read<AppState>().coords;
-
   Future<void> _acionar() async {
+    if (_enviando) return; // dois toques antes de a tela redesenhar
     setState(() => _enviando = true);
-    final ok = await context.read<RideState>().acionarSos(_posicao);
+    final app = context.read<AppState>();
+    final corrida = context.read<RideState>();
+    await app.conferirGps();
+    // Chamada no envio e a cada 10 s: sem posicao de agora, tenta ler de novo.
+    final ok = await corrida.acionarSos(() {
+      final p = app.posicaoSos;
+      if (p == null || p.antiga) unawaited(app.lerPosicaoParaSos());
+      return p;
+    });
     if (!mounted) return;
     setState(() => _enviando = false);
     if (ok) avisar('Alerta enviado para a Central.');
   }
 
-  /// Mensagem com o link do mapa, o motorista e o carro.
-  String _mensagem() {
-    final p = _posicao();
-    final corrida = context.read<RideState>().activeRide;
-    final m = corrida?.driver;
-    final linhas = [
-      'SOS! Estou numa corrida da ${Marca.nome} e preciso de ajuda.',
-      'Minha localização: https://maps.google.com/?q=${p.latitude.toStringAsFixed(6)},${p.longitude.toStringAsFixed(6)}',
-      if (m != null) 'Motorista: ${m.name} · ${m.vehicle} ${m.color} · placa ${m.plate}',
-      if (corrida != null) 'Corrida ${corrida.code}: de ${corrida.pickup.address} para ${corrida.dropoff.address}',
-    ];
-    return linhas.join('\n');
-  }
-
   Future<void> _avisar(ContatoEmergencia c) async {
     var d = c.telefone.replaceAll(RegExp(r'\D'), '');
     if (!d.startsWith('55')) d = '55$d';
-    final abriu = await PermissoesNativas.abrirLink('https://wa.me/$d?text=${Uri.encodeComponent(_mensagem())}');
+    final abriu = await PermissoesNativas.abrirLink('https://wa.me/$d?text=${Uri.encodeComponent(mensagemSos(
+      posicao: context.read<AppState>().posicaoSos,
+      corrida: context.read<RideState>().activeRide,
+    ))}');
     if (!abriu) avisar('Não foi possível abrir o WhatsApp. Ligue para ${c.telefoneBonito}.');
   }
 
@@ -110,10 +123,29 @@ class _SosScreenState extends State<SosScreen> {
     if (mounted) await _carregarContatos();
   }
 
+  /// O texto nunca promete uma localizacao que o app nao tem.
+  String _explicacao(bool ativo, PosicaoSos? posicao) {
+    if (posicao == null) {
+      return ativo
+          ? 'Alerta enviado para a Central SEM a sua localização. Ligue o GPS e, ao ligar 190, diga onde está.'
+          : 'Sem localização: o alerta vai sem o seu lugar. Ligue o GPS e, ao ligar 190, diga onde está.';
+    }
+    if (posicao.antiga) {
+      return ativo
+          ? 'Alerta enviado com a última localização conhecida, que pode estar desatualizada. Ligue o GPS.'
+          : 'Sem GPS agora: vai a última localização conhecida, que pode estar desatualizada. Ligue o GPS.';
+    }
+    return ativo
+        ? 'Alerta enviado para a Central. Sua localização está sendo enviada a cada 10 segundos.'
+        : 'Em perigo? Aperte o botão. A Central recebe sua localização na hora e um alarme toca lá.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final estado = context.watch<RideState>();
     final ativo = estado.sosId != null;
+    final posicao = context.watch<AppState>().posicaoSos;
+    final semAtual = posicao == null || posicao.antiga;
     final contatos = _contatos;
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -123,11 +155,9 @@ class _SosScreenState extends State<SosScreen> {
           padding: const EdgeInsets.all(Spacing.xl),
           children: [
             Text(
-              ativo
-                  ? 'Alerta enviado para a Central. Sua localização está sendo enviada a cada 10 segundos.'
-                  : 'Em perigo? Aperte o botão. A Central recebe sua localização na hora e um alarme toca lá.',
+              _explicacao(ativo, posicao),
               textAlign: TextAlign.center,
-              style: AppText.body.copyWith(color: ativo ? AppColors.danger : AppColors.textMuted),
+              style: AppText.body.copyWith(color: ativo || semAtual ? AppColors.danger : AppColors.textMuted),
             ),
             const SizedBox(height: Spacing.xl),
             Center(
@@ -162,7 +192,7 @@ class _SosScreenState extends State<SosScreen> {
               Center(
                 child: OutlinedButton(
                   onPressed: estado.pararSos,
-                  child: const Text('Parar de enviar minha localização'),
+                  child: Text(semAtual ? 'Parar de acompanhar o alerta' : 'Parar de enviar minha localização'),
                 ),
               ),
             ],
@@ -194,7 +224,7 @@ class _SosScreenState extends State<SosScreen> {
             Text('Avisar meus contatos', style: AppText.heading.copyWith(color: AppColors.text)),
             const SizedBox(height: Spacing.xs),
             Text(
-              'Abre o WhatsApp com a sua localização, o motorista e a placa do carro.',
+              'Abre o WhatsApp com a sua localização (quando houver), o motorista e a placa do carro.',
               style: AppText.caption.copyWith(color: AppColors.textMuted),
             ),
             const SizedBox(height: Spacing.sm),

@@ -190,6 +190,7 @@ describe('Reatribuir pela Central (atribuir) preserva a categoria de ENTREGA', (
         }),
       },
       contaDeTeste: async () => false,
+      auditLog: { findMany: async () => [] },
       wallet: { findUnique: async () => null },
       setting: { findUnique: async () => null, findMany: async () => [] },
       withTransaction: async (fn: any) => fn(tx),

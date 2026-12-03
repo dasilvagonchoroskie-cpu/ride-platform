@@ -576,7 +576,14 @@ class Ride {
     this.semDestino = false,
     this.paradas = const [],
     this.entrega,
+    this.motivoDoFim,
   });
+
+  /// Por que a corrida acabou sem viagem (texto do servidor).
+  final String? motivoDoFim;
+
+  /// O motorista chamado nao aceitou: da para pedir de novo na hora.
+  bool get motoristaNaoAceitou => status == RideStatus.expired && (motivoDoFim ?? '').contains('nao aceitou');
 
   /// Etapa 5 (30/10/2026): entrega de encomenda (null = corrida de passageiro).
   final EntregaDaCorrida? entrega;
@@ -671,6 +678,7 @@ class Ride {
         semDestino: semDestino,
         paradas: paradas,
         entrega: entrega,
+        motivoDoFim: motivoDoFim,
       );
 
   Map<String, dynamic> toJson() => {
@@ -848,6 +856,7 @@ class Ride {
       semDestino: j['semDestino'] == true || j['dropoffPlaceId'] == 'SEM_DESTINO',
       paradas: _lerParadas(j['paradas']),
       entrega: EntregaDaCorrida.ler(j['entrega']),
+      motivoDoFim: j['cancellationReason'] as String?,
     );
   }
 

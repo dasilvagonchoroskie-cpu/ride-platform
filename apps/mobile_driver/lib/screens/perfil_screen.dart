@@ -7,6 +7,7 @@ import '../core/fotos.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/formatters.dart';
 import '../state/driver_state.dart';
+import '../widgets/formas_de_pagamento.dart';
 import 'meus_dados_screen.dart';
 
 /// Os documentos que a Central confere (as fotos ficam guardadas no
@@ -95,6 +96,38 @@ class _PerfilScreenState extends State<PerfilScreen> {
       avisar('Sem conexão com o servidor.');
     } finally {
       if (mounted) setState(() => _enviandoFoto = false);
+    }
+  }
+
+  bool _salvandoFormas = false;
+
+  /// Marca ou desmarca o que ele recebe; sem salvar no servidor, volta atras.
+  Future<void> _mudarFormas(Set<String> novas) async {
+    if (_salvandoFormas) return;
+    if (novas.isEmpty) {
+      avisar('Deixe pelo menos uma forma marcada.');
+      return;
+    }
+    final antes = _motorista;
+    final lista = formasEmOrdem(novas);
+    setState(() {
+      _salvandoFormas = true;
+      _motorista = {...?antes, 'formasDePagamento': lista};
+    });
+    try {
+      await context
+          .read<DriverState>()
+          .api
+          .request('PATCH', '/drivers/me/formas-de-pagamento', body: {'formasDePagamento': lista});
+      avisar('Pronto. Os próximos chamados seguem essa escolha.');
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _motorista = antes);
+      avisar(e.message);
+    } catch (_) {
+      if (mounted) setState(() => _motorista = antes);
+      avisar('Sem conexão com o servidor.');
+    } finally {
+      if (mounted) setState(() => _salvandoFormas = false);
     }
   }
 
@@ -263,6 +296,19 @@ class _PerfilScreenState extends State<PerfilScreen> {
                   ),
               ],
             ),
+            // Servidor antigo nao manda a lista: o bloco fica escondido.
+            if (m?['formasDePagamento'] case final List<dynamic> formas)
+              _Bloco(
+                filhos: [
+                  const Text('Como você recebe', style: AppText.heading),
+                  const SizedBox(height: Spacing.xs),
+                  Text('Você só recebe chamado com uma forma marcada.', style: AppText.caption.copyWith(color: AppColors.textMuted)),
+                  EscolhaDeFormas(
+                    escolhidas: {for (final f in formas) '$f'},
+                    aoMudar: _salvandoFormas ? null : _mudarFormas,
+                  ),
+                ],
+              ),
             DocumentosDoMotorista(key: ValueKey(_versao), aoTrocarFoto: _carregarFoto),
             const SizedBox(height: Spacing.md),
             OutlinedButton.icon(onPressed: _trocarSenha, icon: const Icon(Icons.lock_outline), label: const Text('Alterar senha')),
@@ -373,6 +419,11 @@ class _DocumentosDoMotoristaState extends State<DocumentosDoMotorista> {
   bool _carregou = false;
   bool _conferidoPelaCentral = false;
 
+  /// Prazo para enviar as fotos que faltam (aprovado sem elas na Central).
+  String? _prazo;
+  Set<String> _faltam = const {};
+  bool _atrasado = false;
+
   @override
   void initState() {
     super.initState();
@@ -389,11 +440,17 @@ class _DocumentosDoMotoristaState extends State<DocumentosDoMotorista> {
         if (d['status'] == 'APPROVED') aprovados.add('${d['type']}');
       }
       final conferido = r['aprovadoPelaCentral'] == true;
+      final prazo = DateTime.tryParse('${r['prazoDasFotos'] ?? ''}')?.toLocal();
+      final faltam = <String>{for (final t in (r['fotosQueFaltam'] as List? ?? const [])) '$t'};
+      final atrasado = r['fotosAtrasadas'] == true;
       if (mounted) {
         setState(() {
           _ultimos = mapa;
           _aprovados = aprovados;
           _conferidoPelaCentral = conferido;
+          _prazo = prazo == null ? null : diaMesNumerico(prazo);
+          _faltam = prazo == null ? const {} : faltam;
+          _atrasado = prazo != null && atrasado;
           _carregou = true;
         });
       }
@@ -423,6 +480,8 @@ class _DocumentosDoMotoristaState extends State<DocumentosDoMotorista> {
           ? '$nome enviado. O atual continua valendo até a Central conferir o novo.'
           : '$nome enviado. A Central vai conferir.');
       await _carregar();
+      // Enviou o que faltava: atualiza o cadastro (libera o ficar online).
+      await driver.sincronizarCadastro();
     } on ApiException catch (e) {
       avisar(e.message);
     } catch (_) {
@@ -444,6 +503,17 @@ class _DocumentosDoMotoristaState extends State<DocumentosDoMotorista> {
           const Text('Documentos', style: AppText.heading),
           Text('Tire uma foto nítida de cada um. A Central confere e aprova.', style: AppText.caption.copyWith(color: AppColors.textMuted)),
           if (!_carregou) const Padding(padding: EdgeInsets.all(Spacing.md), child: LinearProgressIndicator()),
+          if (_prazo != null && _faltam.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: Spacing.sm),
+              child: Text(
+                _atrasado
+                    ? 'O prazo para enviar as fotos terminou em $_prazo. Você não recebe chamados até enviar as que faltam.'
+                    : 'Envie as fotos que faltam até $_prazo para continuar recebendo chamados.',
+                key: const ValueKey('aviso-prazo-das-fotos'),
+                style: AppText.bodyStrong.copyWith(color: _atrasado ? AppColors.danger : AppColors.warning),
+              ),
+            ),
           for (final (tipo, nome, icone) in documentosDoMotorista)
             _LinhaDocumento(
               nome: nome,
@@ -451,6 +521,8 @@ class _DocumentosDoMotoristaState extends State<DocumentosDoMotorista> {
               doc: _ultimos[tipo],
               temAprovado: _aprovados.contains(tipo),
               conferidoPelaCentral: _conferidoPelaCentral,
+              enviarAte: _faltam.contains(tipo) ? _prazo : null,
+              atrasado: _atrasado,
               enviando: _enviando == tipo,
               aoEnviar: () => _enviar(tipo, nome),
             ),
@@ -467,6 +539,8 @@ class _LinhaDocumento extends StatelessWidget {
     required this.doc,
     required this.temAprovado,
     required this.conferidoPelaCentral,
+    required this.enviarAte,
+    required this.atrasado,
     required this.enviando,
     required this.aoEnviar,
   });
@@ -480,6 +554,10 @@ class _LinhaDocumento extends StatelessWidget {
 
   /// O cadastro foi aprovado pela Central (documentos conferidos fora do app).
   final bool conferidoPelaCentral;
+
+  /// Data (dd/mm) ate quando esta foto precisa chegar; null = sem prazo.
+  final String? enviarAte;
+  final bool atrasado;
   final bool enviando;
   final VoidCallback aoEnviar;
 
@@ -489,9 +567,13 @@ class _LinhaDocumento extends StatelessWidget {
     final (texto, cor) = switch (status) {
       'APPROVED' => ('Aprovado', AppColors.primary),
       'REJECTED' when temAprovado => ('Novo recusado (o aprovado continua valendo)', AppColors.danger),
+      'REJECTED' when enviarAte != null && atrasado => ('Rejeitado. Prazo vencido: envie outra', AppColors.danger),
+      'REJECTED' when enviarAte != null => ('Rejeitado. Envie outra até $enviarAte', AppColors.danger),
       'REJECTED' => ('Rejeitado', AppColors.danger),
       'PENDING' when temAprovado => ('Novo enviado: aguardando a Central (o aprovado continua valendo)', AppColors.warning),
       'PENDING' => ('Enviado: aguardando a Central', AppColors.warning),
+      _ when enviarAte != null && atrasado => ('Prazo vencido: envie esta foto', AppColors.danger),
+      _ when enviarAte != null => ('Envie até $enviarAte', AppColors.warning),
       _ when conferidoPelaCentral => ('Conferido pela Central', AppColors.primary),
       _ => ('Não enviado', AppColors.textMuted),
     };

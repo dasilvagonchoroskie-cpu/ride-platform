@@ -200,6 +200,56 @@ export class TariffsService implements OnModuleInit {
     return this.listar();
   }
 
+  /**
+   * Preco mudado pela filial (a matriz ligou a chave "precos" da cidade):
+   * so os valores das duas bandeiras e o multiplicador, so na cidade dela.
+   * Comissao, ligar/desligar a categoria, nome e figura continuam da matriz.
+   */
+  async salvarPrecosDaFilial(codigoPedido: string, input: SaveCategoryInput, praca: string, quem?: string) {
+    this.conferirCobertura(input);
+    await this.conferirVersao(input.versao);
+    const codigo = codigoPedido.toUpperCase();
+    const categorias = await lerCategorias(this.prisma);
+    if (!categorias.some((c) => c.codigo === codigo)) throw BusinessException.notFound('Categoria nao encontrada.');
+    const atual = ajusteDe(await lerAjustes(this.prisma), praca, codigo);
+    const vigentes = (await this.listar(praca)).categorias.find((c) => c.codigo === codigo)!;
+    const valores = (b: SaveCategoryInput['diurna'], comissao: number) => ({
+      startHour: b.startHour,
+      endHour: b.endHour,
+      baseFareCents: b.baseFareCents,
+      perKmCents: b.perKmCents,
+      perMinuteCents: b.perMinuteCents ?? 0,
+      waitingPerMinuteCents: b.waitingPerMinuteCents,
+      freeDistanceMeters: b.freeDistanceMeters,
+      freeWaitingSeconds: b.freeWaitingSeconds,
+      minFareCents: b.minFareCents,
+      cancellationFeeCents: b.cancellationFeeCents,
+      commissionPercent: comissao,
+    });
+    // Se a matriz tinha posto uma comissao propria na cidade, ela fica; senao
+    // a cidade continua seguindo a comissao padrao.
+    const comissaoDaMatriz = !!atual?.diurna && !atual.comissaoDoPadrao;
+    await gravarAjuste(
+      this.prisma,
+      praca,
+      codigo,
+      {
+        ...(atual?.ativa === undefined ? {} : { ativa: atual.ativa }),
+        multiplicador: input.multiplicador ?? vigentes.multiplicador,
+        diurna: valores(input.diurna, vigentes.diurna.commissionPercent),
+        noturna: valores(input.noturna, vigentes.noturna.commissionPercent),
+        ...(comissaoDaMatriz ? {} : { comissaoDoPadrao: true }),
+      },
+      quem,
+    );
+    return this.listar(praca);
+  }
+
+  /** O ajuste guardado da cidade nesta categoria (null = usa o padrao). */
+  async ajusteDaCidade(codigo: string, praca: string) {
+    return ajusteDe(await lerAjustes(this.prisma), praca, codigo.toUpperCase()) ?? null;
+  }
+
   /** Tira o ajuste da cidade: a categoria volta ao padrao (todas as cidades). */
   async voltarAoPadrao(codigo: string, praca: string, quem?: string) {
     await gravarAjuste(this.prisma, praca, codigo.toUpperCase(), null, quem);
@@ -218,6 +268,11 @@ export class TariffsService implements OnModuleInit {
    */
   private conferirCobertura(input: UpdateTariffsInput): void {
     const { diurna, noturna } = input;
+    for (const b of [diurna, noturna]) {
+      if (!b.baseFareCents && !b.minFareCents && !b.perKmCents && !b.perMinuteCents) {
+        throw BusinessException.validation('Preço todo zerado deixaria a corrida de graça. Preencha a bandeirada, o valor por km ou o mínimo.');
+      }
+    }
     if (diurna.startHour === diurna.endHour || noturna.startHour === noturna.endHour) {
       throw BusinessException.validation('A faixa de horario nao pode comecar e terminar na mesma hora.');
     }

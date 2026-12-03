@@ -51,8 +51,8 @@ class _SearchingScreenState extends State<SearchingScreen> {
           ? ('Motorista a caminho da coleta', 'Ele está indo buscar a encomenda.')
           : ('Motorista a caminho', 'Ele está indo até o local de embarque.'),
       _ => entrega
-          ? ('Procurando motorista', 'Chamando os motoristas mais perto da coleta...')
-          : ('Procurando motorista', 'Chamando os motoristas mais perto de você...'),
+          ? ('Procurando motorista', 'Chamando o motorista mais perto da coleta...')
+          : ('Procurando motorista', 'Chamando o motorista mais perto de você...'),
     };
 
     final centro = motorista != null && motorista.posicaoReal ? motorista.position : corrida.pickup.coords;

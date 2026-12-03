@@ -174,6 +174,10 @@ export class FareService {
     multiplier?: number;
     /** Modelo financeiro do motorista (no fim da corrida). */
     motorista?: ModeloFinanceiro | null;
+    /** Bandeira guardada no pedido: preco mudado depois nao vale para ela. */
+    tabela?: FareConfig | null;
+    /** Devolve a bandeira usada neste orcamento (para guardar no pedido). */
+    aoEscolherTabela?: (linha: FareConfig) => void;
   }): Promise<OrcamentoDaCorrida> {
     const quando = params.quando ?? new Date();
     const categoria = params.category ?? 'CARRO';
@@ -184,13 +188,14 @@ export class FareService {
       lerCategorias(this.prisma),
     ]);
     const ajuste = ajusteDe(ajustes, praca, categoria);
-    const tabela = params.flag
-      ? await this.linhaDaBandeira(categoria, params.flag, ajuste)
-      : await this.tabelaVigente(quando, categoria, ajuste);
+    const tabela =
+      params.tabela ??
+      (params.flag ? await this.linhaDaBandeira(categoria, params.flag, ajuste) : await this.tabelaVigente(quando, categoria, ajuste));
 
     if (!tabela) {
       throw new BusinessException(ERROR_CODES.NOT_FOUND, 'Tabela de precos nao encontrada.');
     }
+    params.aoEscolherTabela?.(tabela);
 
     const esperaSegundos = params.waitingSeconds ?? 0;
 
