@@ -51,6 +51,17 @@ class _HomeScreenState extends State<HomeScreen> {
   }
   bool _configPedida = false;
 
+  /// A busca de destino esta aberta (dois toques abririam duas).
+  bool _escolhendo = false;
+
+  /// Calculando o preco do destino escolhido: a tela avisa e nao aceita
+  /// outro. Antes nada aparecia, a pessoa escolhia de novo e ficavam varias
+  /// confirmacoes uma sobre a outra (Evandro, 03/12/2026).
+  bool _calculando = false;
+
+  /// Muda a cada destino e ao cancelar: o que chegar atrasado e ignorado.
+  int _pedidoDeDestino = 0;
+
   @override
   void initState() {
     super.initState();
@@ -84,6 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Calendario ao lado de "Buscar destino" (modelo Du Goias): escolhe o
   /// dia e a hora e ja abre a busca do destino.
   Future<void> _agendar() async {
+    if (_escolhendo || _calculando) return;
     final quando = await escolherHorarioAgendado(context);
     if (quando == null || !mounted) return;
     context.read<RideState>().escolherHorario(quando);
@@ -127,12 +139,30 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _escolherDestino() async {
-    final alvo = await DestinoSheet.abrir(context);
+    if (_escolhendo || _calculando) return;
+    _escolhendo = true;
+    final PlaceSuggestion? alvo;
+    try {
+      alvo = await DestinoSheet.abrir(context);
+    } finally {
+      _escolhendo = false;
+    }
     if (alvo == null || !mounted) return;
     await _irPara(alvo);
   }
 
+  void _cancelarCalculo() {
+    setState(() {
+      _pedidoDeDestino++;
+      _calculando = false;
+    });
+  }
+
   Future<void> _irPara(PlaceSuggestion alvo) async {
+    if (_calculando) return;
+    final pedido = ++_pedidoDeDestino;
+    setState(() => _calculando = true);
+    bool desistiu() => !mounted || pedido != _pedidoDeDestino;
     final app = context.read<AppState>();
     final ride = context.read<RideState>();
 
@@ -141,9 +171,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!app.localizacaoReal) {
       avisar('Confirmando o seu local de embarque pelo GPS…');
       final ok = await app.esperarGps(const Duration(seconds: 10));
-      if (!mounted) return;
+      if (desistiu()) return;
       if (!ok && app.centroDaCidade) {
         avisar('Ainda não achamos você no mapa. Confira se o GPS está ligado e tente de novo perto de uma janela.');
+        _cancelarCalculo();
         return;
       }
       if (!ok) avisar('O GPS ainda não respondeu: confira o endereço de embarque antes de confirmar.');
@@ -158,9 +189,14 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final destino = semDestino ? app.coords : alvo.coords;
     final endereco = semDestino ? DestinoSheet.semDestino.address : alvo.fullAddress;
-    await ride.estimate(app.coords, destino, dropoffAddress: endereco);
+    if (desistiu()) return;
+    final preco = await ride.estimate(app.coords, destino, dropoffAddress: endereco);
 
-    if (!mounted) return;
+    if (!mounted || desistiu()) return;
+    setState(() => _calculando = false);
+    // Sem preco (o motivo ja apareceu): nao abre a confirmacao com o valor
+    // de uma viagem anterior.
+    if (preco == null) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ConfirmScreen(destination: destino, address: endereco, semDestino: semDestino),
@@ -436,6 +472,30 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
+
+          // ---- Enquanto o preco e calculado: avisa e segura os toques ----
+          if (_calculando) ...[
+            const Positioned.fill(child: ModalBarrier(dismissible: false, color: Color(0x66000000))),
+            Center(
+              child: Material(
+                color: AppColors.surface,
+                elevation: 6,
+                borderRadius: BorderRadius.circular(Radii.md),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Spacing.lg, Spacing.lg, Spacing.lg, Spacing.sm),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(color: AppColors.brand),
+                      const SizedBox(height: Spacing.md),
+                      Text('Calculando o preço…', style: AppText.body.copyWith(color: AppColors.text, fontSize: 16)),
+                      TextButton(onPressed: _cancelarCalculo, child: const Text('Cancelar')),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -92,7 +92,7 @@ class RideRepository {
     }
 
     try {
-      final data = await _client.request('POST', '/rides', body: {
+      final data = await _client.request('POST', '/rides', repetir: false, body: {
         'pickup': {'address': pickupAddress, ...origin.toJson()},
         if (semDestino) 'semDestino': true else 'dropoff': {'address': dropoffAddress, ...destination.toJson()},
         if (paradas.isNotEmpty) 'paradas': [for (final p in paradas) _ponto(p)],

@@ -122,6 +122,8 @@ class RideState extends ChangeNotifier {
     agendarPara = null;
     activeRide = null;
     history = [];
+    _pedidoDePreco++; // preco ainda a caminho nao vale para a proxima conta
+    estimating = false;
     quote = null;
     salvos = [];
     recentes = [];
@@ -207,6 +209,10 @@ class RideState extends ChangeNotifier {
     if (u != null) await estimate(u.$1, u.$2, pickupAddress: u.$3, dropoffAddress: u.$4);
   }
 
+  /// So a resposta do ultimo pedido de preco vale: com internet lenta, a de
+  /// um destino anterior podia chegar depois e trocar o valor na tela.
+  int _pedidoDePreco = 0;
+
   Future<RideQuote?> estimate(
     Coords origin,
     Coords destination, {
@@ -214,6 +220,7 @@ class RideState extends ChangeNotifier {
     String dropoffAddress = 'Destino escolhido',
   }) async {
     _ultimaCotacao = (origin, destination, pickupAddress, dropoffAddress);
+    final numero = ++_pedidoDePreco;
     estimating = true;
     notifyListeners();
     try {
@@ -227,6 +234,7 @@ class RideState extends ChangeNotifier {
           semDestino: semDestino,
           paradas: paradas,
           cotacao: quote?.cotacao);
+      if (numero != _pedidoDePreco) return null;
       quote = result.quote;
       // O orcamento ja traz o caminho pelas ruas (29/10/2026): sem pedir a
       // rota de novo. Servidor antigo (sem caminho): pede como antes.
@@ -242,21 +250,24 @@ class RideState extends ChangeNotifier {
       }
       return result.quote;
     } on ApiException catch (e) {
+      if (numero != _pedidoDePreco) return null;
       avisar(e.message);
       if (cupomCodigo != null) {
         // Cupom recusado (vencido, valor minimo...): tira e mostra o preco normal.
         cupomCodigo = null;
-        estimating = false;
         return estimate(origin, destination, pickupAddress: pickupAddress, dropoffAddress: dropoffAddress);
       }
       return null;
     } catch (_) {
+      if (numero != _pedidoDePreco) return null;
       avisar('Sem conexão com o servidor. Confira a internet e tente de novo.');
       return null;
     } finally {
       // Antes, qualquer falha deixava a tela girando para sempre.
-      estimating = false;
-      notifyListeners();
+      if (numero == _pedidoDePreco) {
+        estimating = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -285,6 +296,8 @@ class RideState extends ChangeNotifier {
       entrega: entrega,
     );
 
+    // Resposta atrasada de uma corrida que a conferencia ja tinha achado.
+    if (activeRide?.id == ride.id) return ride;
     cupomCodigo = null;
     // Guarda antes de novaViagem() limpar a rota da confirmacao.
     final caminho = semDestino ? const <Coords>[] : List<Coords>.of(rotaPrevia);
@@ -306,6 +319,34 @@ class RideState extends ChangeNotifier {
     unawaited(VigiaCorrida.iniciar(ride.id));
 
     return ride;
+  }
+
+  /// Depois de um pedido sem resposta clara, pergunta ao servidor se a
+  /// corrida entrou. true = ha corrida aberta (o app passa a mostra-la);
+  /// false = nao ha; null = o servidor nao respondeu.
+  Future<bool?> procurarCorridaAberta() async {
+    if (activeRide?.status.isActive ?? false) return true;
+    if (_repository.isDemo) return false;
+    final Ride? aberta;
+    try {
+      aberta = await _repository.atual();
+    } catch (_) {
+      return null;
+    }
+    // A resposta do proprio pedido pode ter chegado enquanto perguntava.
+    if (activeRide?.status.isActive ?? false) return true;
+    if (aberta == null || !aberta.status.isActive) return false;
+    cupomCodigo = null;
+    _caminhoDoPedido = semDestino ? const <Coords>[] : List<Coords>.of(rotaPrevia);
+    novaViagem();
+    activeRide = aberta;
+    driverRoute = [];
+    tripRoute = [];
+    await _persist();
+    notifyListeners();
+    _acompanhar();
+    unawaited(VigiaCorrida.iniciar(aberta.id));
+    return true;
   }
 
   /// Escolhe (ou tira, com null) o cupom. Na tela de confirmacao o preco
