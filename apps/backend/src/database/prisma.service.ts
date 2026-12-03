@@ -189,6 +189,24 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     return (u?.metadata as { teste?: boolean } | null)?.teste === true;
   }
 
+  /** Conta de revisao da loja (Google Play): teste isolado, que chama o motorista de teste em qualquer lugar. */
+  async contaDeRevisao(userId: string): Promise<boolean> {
+    const u = await this.user.findUnique({ where: { id: userId }, select: { metadata: true } });
+    return (u?.metadata as { revisao?: boolean } | null)?.revisao === true;
+  }
+
+  /** Contas de revisao: ficam fora dos numeros da Central e da limpeza de testes. */
+  async idsDeRevisao(): Promise<{ usuarios: string[]; motoristas: string[] }> {
+    const linhas = await this.user.findMany({
+      where: { metadata: { path: ['revisao'], equals: true } },
+      select: { id: true, driver: { select: { id: true } } },
+    });
+    return {
+      usuarios: linhas.map((u) => u.id),
+      motoristas: linhas.flatMap((u) => (u.driver ? [u.driver.id] : [])),
+    };
+  }
+
   async isHealthy(): Promise<boolean> {
     try {
       await this.$queryRaw`SELECT 1`;

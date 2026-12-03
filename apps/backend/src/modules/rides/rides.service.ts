@@ -587,13 +587,18 @@ export class RidesService {
     const primeiraRodada = ofertasAntes.length === 0;
     const jaChamados = new Set(ofertasAntes.map((o) => o.driverId));
 
+    // Revisao da loja: quem testa esta longe do motorista de teste, entao a
+    // ultima rodada vale em qualquer distancia (so entre contas de teste).
+    const revisao = teste && (await this.prisma.contaDeRevisao(corrida.passengerId));
+    const raios = revisao ? [...RidesService.RAIOS_METROS, 25_000_000] : RidesService.RAIOS_METROS;
+
     // Uma busca so, no raio maior; os raios menores saem da mesma lista
     // (ela vem do mais perto para o mais longe).
     const daEntrega = ehEntrega(corrida.category) ? await this.entregas.daCorrida(rideId) : null;
     const achados = await this.prisma.findNearbyDrivers({
       latitude: corrida.pickupLat,
       longitude: corrida.pickupLng,
-      radiusMeters: RidesService.RAIOS_METROS[RidesService.RAIOS_METROS.length - 1],
+      radiusMeters: raios[raios.length - 1]!,
       // Folga para os calados nao esconderem quem esta com sinal.
       limit: 60,
       // Online e calado (o Android derrubou o vigia) tambem e chamado: o push acorda o aparelho.
@@ -617,7 +622,7 @@ export class RidesService {
       aptos = aptos.filter((m) => !semSaldo(saldo.get(m.driverId) ?? 0, carteira.minimoCents));
     }
 
-    for (const raio of RidesService.RAIOS_METROS) {
+    for (const raio of raios) {
       // Todos tocam ao mesmo tempo, sem prioridade. Os calados tem a propria cota de 10,
       // para um celular morto perto nao tirar o lugar de quem esta com sinal.
       const dentro = aptos.filter((m) => m.distanceMeters <= raio);

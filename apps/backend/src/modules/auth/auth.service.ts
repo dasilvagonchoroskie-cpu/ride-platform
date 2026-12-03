@@ -50,6 +50,10 @@ function telefonePendente(phone: string | null | undefined): boolean {
   return !phone || phone.startsWith(PREFIXO_PROVISORIO);
 }
 
+/** Nunca diz qual e o e-mail da outra conta. */
+const CPF_JA_CADASTRADO =
+  'Este CPF já tem cadastro. Se for você, entre com o mesmo e-mail. Não lembra? Fale com a Central.';
+
 function metaDe(user: { metadata?: unknown }): MetaUsuario {
   const m = user.metadata;
   return m && typeof m === 'object' && !Array.isArray(m) ? { ...(m as MetaUsuario) } : {};
@@ -291,8 +295,16 @@ export class AuthService {
 
     // Conta do teste automatico: suas corridas nunca vao para motorista de
     // verdade, e motorista de teste nunca recebe corrida de verdade.
-    if (emTeste && metaDe(user).teste !== true) {
-      await this.prisma.user.update({ where: { id: user.id }, data: { metadata: { ...metaDe(user), teste: true } as never } });
+    // Conta de revisao da loja: mesma separacao, e a marca "revisao" (chama o
+    // motorista de teste em qualquer distancia e nao entra nos numeros). A marca
+    // fica mesmo depois de desligar o modo, para a conta nunca virar "de verdade".
+    const deRevisao = !params.phone && user.role !== UserRole.ADMIN && this.otp.ehContaDeRevisao(params.email);
+    const marca = metaDe(user);
+    if ((emTeste && marca.teste !== true) || (deRevisao && (marca.teste !== true || marca.revisao !== true))) {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { metadata: { ...marca, teste: true, ...(deRevisao ? { revisao: true } : {}) } as never },
+      });
     }
 
     // Central com as duas etapas ligadas: falta o codigo do autenticador.
@@ -853,14 +865,14 @@ export class AuthService {
     }
     if (cpf) {
       const dono = await this.prisma.user.findFirst({ where: { cpf, NOT: { id: userId } }, select: { id: true } });
-      if (dono) throw BusinessException.conflict('Este CPF ja esta em outra conta.');
+      if (dono) throw BusinessException.conflict(CPF_JA_CADASTRADO);
     }
   }
 
   private traduzirDuplicado(e: unknown): unknown {
     const campo = campoDuplicado(e);
     if (campo === null) return e;
-    if (campo.includes('cpf')) return BusinessException.conflict('Este CPF ja esta em outra conta.');
+    if (campo.includes('cpf')) return BusinessException.conflict(CPF_JA_CADASTRADO);
     if (campo.includes('phone')) {
       return BusinessException.conflict('Este telefone ja esta em outra conta.', ERROR_CODES.PHONE_ALREADY_USED);
     }
