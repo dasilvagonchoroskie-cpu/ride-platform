@@ -10,6 +10,7 @@ import '../core/utils/geo.dart';
 import '../data/models/driver_models.dart';
 import '../state/driver_state.dart';
 import '../widgets/categoria.dart';
+import '../widgets/formas_de_pagamento.dart';
 import '../widgets/ui.dart';
 
 /// Cadastro em 3 etapas: dados pessoais, veiculo e documentos.
@@ -35,6 +36,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   /// Cidade onde vai trabalhar (so pergunta se a operacao tiver mais de uma).
   String? _praca;
+  /// O que ele recebe: comeca com tudo marcado.
+  Set<String> _formas = {for (final (codigo, _) in formasQueOMotoristaRecebe) codigo};
 
   // Sem exemplos preenchidos: antes vinha "Toyota Corolla ABC1D23" e um
   // motorista com pressa podia mandar o carro errado para a Central.
@@ -141,6 +144,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() => _error = 'Escolha a cidade onde vai trabalhar.');
       return;
     }
+    if (_formas.isEmpty) {
+      setState(() => _error = 'Marque pelo menos uma forma de pagamento que você recebe.');
+      return;
+    }
 
     setState(() {
       _error = null;
@@ -233,6 +240,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         cnhCategory: _cnhCategory,
         cnhExpiresAt: _cnhExpiry.text,
         praca: _praca,
+        formasDePagamento: formasEmOrdem(_formas),
       );
     } finally {
       if (mounted) setState(() => _enviando = false);
@@ -494,6 +502,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ],
           ),
         ],
+        const SizedBox(height: Spacing.md),
+        Text('COMO VOCÊ RECEBE', style: AppText.label.copyWith(color: AppColors.textMuted)),
+        Text('Você só recebe chamado com uma forma marcada.', style: AppText.caption.copyWith(color: AppColors.textMuted)),
+        EscolhaDeFormas(escolhidas: _formas, aoMudar: (novas) => setState(() => _formas = novas)),
         if (_error != null) ...[
           const SizedBox(height: Spacing.sm),
           Text(_error!, style: AppText.caption.copyWith(color: AppColors.danger)),

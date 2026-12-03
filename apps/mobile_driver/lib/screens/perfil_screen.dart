@@ -7,6 +7,7 @@ import '../core/fotos.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/formatters.dart';
 import '../state/driver_state.dart';
+import '../widgets/formas_de_pagamento.dart';
 import 'meus_dados_screen.dart';
 
 /// Os documentos que a Central confere (as fotos ficam guardadas no
@@ -95,6 +96,38 @@ class _PerfilScreenState extends State<PerfilScreen> {
       avisar('Sem conexão com o servidor.');
     } finally {
       if (mounted) setState(() => _enviandoFoto = false);
+    }
+  }
+
+  bool _salvandoFormas = false;
+
+  /// Marca ou desmarca o que ele recebe; sem salvar no servidor, volta atras.
+  Future<void> _mudarFormas(Set<String> novas) async {
+    if (_salvandoFormas) return;
+    if (novas.isEmpty) {
+      avisar('Deixe pelo menos uma forma marcada.');
+      return;
+    }
+    final antes = _motorista;
+    final lista = formasEmOrdem(novas);
+    setState(() {
+      _salvandoFormas = true;
+      _motorista = {...?antes, 'formasDePagamento': lista};
+    });
+    try {
+      await context
+          .read<DriverState>()
+          .api
+          .request('PATCH', '/drivers/me/formas-de-pagamento', body: {'formasDePagamento': lista});
+      avisar('Pronto. Os próximos chamados seguem essa escolha.');
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _motorista = antes);
+      avisar(e.message);
+    } catch (_) {
+      if (mounted) setState(() => _motorista = antes);
+      avisar('Sem conexão com o servidor.');
+    } finally {
+      if (mounted) setState(() => _salvandoFormas = false);
     }
   }
 
@@ -263,6 +296,19 @@ class _PerfilScreenState extends State<PerfilScreen> {
                   ),
               ],
             ),
+            // Servidor antigo nao manda a lista: o bloco fica escondido.
+            if (m?['formasDePagamento'] case final List<dynamic> formas)
+              _Bloco(
+                filhos: [
+                  const Text('Como você recebe', style: AppText.heading),
+                  const SizedBox(height: Spacing.xs),
+                  Text('Você só recebe chamado com uma forma marcada.', style: AppText.caption.copyWith(color: AppColors.textMuted)),
+                  EscolhaDeFormas(
+                    escolhidas: {for (final f in formas) '$f'},
+                    aoMudar: _salvandoFormas ? null : _mudarFormas,
+                  ),
+                ],
+              ),
             DocumentosDoMotorista(key: ValueKey(_versao), aoTrocarFoto: _carregarFoto),
             const SizedBox(height: Spacing.md),
             OutlinedButton.icon(onPressed: _trocarSenha, icon: const Icon(Icons.lock_outline), label: const Text('Alterar senha')),

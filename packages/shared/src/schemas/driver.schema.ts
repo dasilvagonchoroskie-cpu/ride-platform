@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { cpfSchema, emailSchema, nameSchema, phoneSchema, uuidSchema } from './common.schema';
 
+/** O que o motorista recebe. CARD = credito ou debito na maquininha dele. */
+export const FORMAS_DO_MOTORISTA = ['CASH', 'PIX', 'CARD'] as const;
+export type FormaDoMotorista = (typeof FORMAS_DO_MOTORISTA)[number];
+
+const listaDeFormas = z.array(z.enum(FORMAS_DO_MOTORISTA)).min(1, 'Marque pelo menos uma forma de pagamento.').max(3);
+
+export const formasDePagamentoSchema = z.object({ formasDePagamento: listaDeFormas });
+
 export const driverOnboardingSchema = z.object({
   /** Nome completo (a conta nasce como "Motorista 1234"). */
   name: nameSchema.optional(),
@@ -19,9 +27,11 @@ export const driverOnboardingSchema = z.object({
   pixKey: z.string().trim().max(200).optional(),
   /** Cidade onde vai trabalhar (codigo da praca, de /app/config). */
   praca: z.string().trim().max(40).optional(),
+  /** Sem marcar nada, o motorista recebe todas. */
+  formasDePagamento: listaDeFormas.optional(),
 });
 
-export const updateDriverSchema = driverOnboardingSchema.partial().extend({
+export const updateDriverSchema = driverOnboardingSchema.omit({ formasDePagamento: true }).partial().extend({
   pixKey: z.string().trim().max(200).optional(),
 });
 

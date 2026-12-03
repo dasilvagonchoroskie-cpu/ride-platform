@@ -1134,6 +1134,7 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
     required String cnhExpiresAt,
     String? birthDate,
     String? praca,
+    List<String>? formasDePagamento,
   }) async {
     final current = profile;
     if (current == null) return ResultadoCadastro.erro;
@@ -1169,6 +1170,7 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
           'cnhCategory': cnhCategory,
           'cnhExpiresAt': _paraIso(cnhExpiresAt),
           if (praca != null && praca.isNotEmpty) 'praca': praca,
+          if (formasDePagamento != null && formasDePagamento.isNotEmpty) 'formasDePagamento': formasDePagamento,
         });
       } on ApiException catch (e) {
         // So "motorista ja cadastrado" (reinstalou o app) nao e erro. Antes

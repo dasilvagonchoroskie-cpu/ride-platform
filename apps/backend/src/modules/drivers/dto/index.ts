@@ -1,6 +1,7 @@
 export {
   driverOnboardingSchema,
   updateDriverSchema,
+  formasDePagamentoSchema,
   setOnlineStatusSchema,
   updateDriverLocationSchema,
   reviewDriverSchema,

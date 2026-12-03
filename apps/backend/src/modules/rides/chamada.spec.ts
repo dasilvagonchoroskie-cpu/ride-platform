@@ -17,9 +17,11 @@ function montar(opcoes: {
   favoritos?: string[];
   teste?: boolean;
   revisao?: boolean;
+  pagamento?: string;
+  formas?: Record<string, string[]>;
 }) {
   const corridas: Record<string, any> = {
-    r1: { id: 'r1', passengerId: 'p1', status: RideStatus.REQUESTED, category: 'CARRO', pickupLat: COLETA.latitude, pickupLng: COLETA.longitude, requestedAt: new Date(), scheduledFor: null },
+    r1: { id: 'r1', passengerId: 'p1', status: RideStatus.REQUESTED, category: 'CARRO', paymentMethodType: opcoes.pagamento ?? 'PIX', pickupLat: COLETA.latitude, pickupLng: COLETA.longitude, requestedAt: new Date(), scheduledFor: null },
   };
   const passageiroDa: Record<string, string> = { r1: 'p1' };
   const ofertas: Oferta[] = [];
@@ -74,7 +76,11 @@ function montar(opcoes: {
       findUnique: jest.fn(async () => (opcoes.pracas ? { value: opcoes.pracas } : null)),
       findMany: jest.fn(async () => []),
     },
-    driver: { findUnique: jest.fn(async () => null) },
+    driver: {
+      findUnique: jest.fn(async () => null),
+      findMany: jest.fn(async ({ where }) =>
+        where.id.in.map((id: string) => ({ id, user: { metadata: opcoes.formas?.[id] ? { formasDePagamento: opcoes.formas[id] } : null } }))),
+    },
     user: { findUnique: jest.fn(async () => ({ metadata: { motoristasFavoritos: opcoes.favoritos ?? [] } })) },
     contaDeTeste: jest.fn(async () => !!opcoes.teste),
     contaDeRevisao: jest.fn(async () => !!opcoes.revisao),
@@ -293,5 +299,32 @@ describe('Distancia para chamar no cadastro da cidade', () => {
     expect(lerListaDePracas(cidade())[0]!.distanciaMaximaKm).toBeUndefined();
     expect(lerListaDePracas(cidade({ distanciaMaximaKm: 'abc' }))[0]!.distanciaMaximaKm).toBeUndefined();
     expect(lerListaDePracas(cidade({ distanciaMaximaKm: 900 }))[0]!.distanciaMaximaKm).toBe(50);
+  });
+});
+
+describe('Chamada: forma de pagamento do pedido', () => {
+  it('nao chama quem nao recebe a forma escolhida, mesmo sendo o mais perto', async () => {
+    const t = montar({ motoristas: [ana, bia], pagamento: 'PIX', formas: { ana: ['CASH'] } });
+    await t.rides.procurarMotorista('r1');
+    expect(t.chamados()).toEqual(['bia']);
+  });
+
+  it('se ninguem recebe, nao chama ninguem e o pedido segue na procura', async () => {
+    const t = montar({ motoristas: [ana, bia], pagamento: 'CASH', formas: { ana: ['PIX'], bia: ['CARD'] } });
+    await expect(t.rides.procurarMotorista('r1')).resolves.toMatchObject({ offered: 0 });
+    expect(t.chamados()).toEqual([]);
+    expect(t.corrida.status).toBe(RideStatus.SEARCHING);
+  });
+
+  it.each(['CREDIT_CARD', 'DEBIT_CARD'])('%s vale para quem marcou cartao', async (pagamento) => {
+    const t = montar({ motoristas: [ana, bia], pagamento, formas: { ana: ['CASH', 'PIX'], bia: ['CARD'] } });
+    await t.rides.procurarMotorista('r1');
+    expect(t.chamados()).toEqual(['bia']);
+  });
+
+  it('quem nunca marcou continua recebendo todas', async () => {
+    const t = montar({ motoristas: [ana, bia], pagamento: 'CASH' });
+    await t.rides.procurarMotorista('r1');
+    expect(t.chamados()).toEqual(['ana']);
   });
 });

@@ -9,6 +9,7 @@ import { FareService } from './fare.service';
 import { GeoService } from '../geo/geo.service';
 import { tocarJornada } from '../painel-motorista/jornada';
 import { regrasDaCarteira, semSaldo } from '../painel-motorista/regras-carteira';
+import { recebeEstaForma } from '../drivers/formas-de-pagamento';
 import { cuponsDisponiveis, descontoDoCupom, validarCupom } from './cupons';
 import { categoriasQueAtendem, ehMoto } from './categorias';
 import { distanciaDoTaximetro, lerCobranca, paradasQueValem } from './cobranca';
@@ -629,6 +630,17 @@ export class RidesService {
       });
       const saldo = new Map(carteiras.map((w) => [w.driverId, w.balanceCents]));
       aptos = aptos.filter((m) => !semSaldo(saldo.get(m.driverId) ?? 0, carteira.minimoCents));
+    }
+    // So chama quem recebe a forma de pagamento escolhida no pedido.
+    if (aptos.length > 0) {
+      const donos = await this.prisma.driver.findMany({
+        where: { id: { in: aptos.map((m) => m.driverId) } },
+        select: { id: true, user: { select: { metadata: true } } },
+      });
+      const naoRecebe = new Set(
+        donos.filter((d) => !recebeEstaForma(d.user?.metadata, corrida.paymentMethodType)).map((d) => d.id),
+      );
+      aptos = aptos.filter((m) => !naoRecebe.has(m.driverId));
     }
 
     let fila: typeof aptos = [];

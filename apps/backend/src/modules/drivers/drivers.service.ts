@@ -22,7 +22,9 @@ import {
   UpdateDriverInput,
   UpdateDriverLocationInput,
   ReviewDriverInput,
+  type FormaDoMotorista,
 } from '@ride/shared';
+import { formasDoMotorista } from './formas-de-pagamento';
 
 
 /** Acao gravada na auditoria quando a Central aprova sem as fotos no sistema. */
@@ -98,6 +100,9 @@ export class DriversService {
           birthDate: input.birthDate,
           ...(input.name ? { name: input.name.replace(/\s+/g, ' ').trim() } : {}),
           ...(semTelefone && input.phone ? { phone: input.phone, phoneVerifiedAt: null } : {}),
+          ...(input.formasDePagamento
+            ? { metadata: { ...((usuario.metadata ?? {}) as object), formasDePagamento: input.formasDePagamento } }
+            : {}),
         },
       });
 
@@ -173,6 +178,16 @@ export class DriversService {
       ...(input.pixKey !== undefined ? { pixKey: input.pixKey } : {}),
     });
 
+    return this.withProgress(driver.id);
+  }
+
+  /** Formas de pagamento que o motorista recebe: ele mesmo muda, sem passar pela Central. */
+  async mudarFormasDePagamento(userId: string, formas: FormaDoMotorista[]) {
+    const driver = await this.repo.findByUserId(userId);
+    if (!driver) throw BusinessException.notFound('Cadastro de motorista nao encontrado.');
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { metadata: true } });
+    const meta = { ...((u?.metadata ?? {}) as Record<string, unknown>), formasDePagamento: formas };
+    await this.prisma.user.update({ where: { id: userId }, data: { metadata: meta as never } });
     return this.withProgress(driver.id);
   }
 
@@ -934,7 +949,16 @@ export class DriversService {
       },
     });
 
-    return { ...driver, progress: await this.getDocumentProgress(driverId), ...(await this.ondeAbrirOMapa(driverId)) };
+    const dono = driver?.userId
+      ? await this.prisma.user.findUnique({ where: { id: driver.userId }, select: { metadata: true } })
+      : null;
+
+    return {
+      ...driver,
+      formasDePagamento: formasDoMotorista(dono?.metadata),
+      progress: await this.getDocumentProgress(driverId),
+      ...(await this.ondeAbrirOMapa(driverId)),
+    };
   }
 
   /**

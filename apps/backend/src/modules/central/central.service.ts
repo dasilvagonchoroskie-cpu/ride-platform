@@ -6,6 +6,7 @@ import { BusinessException } from '../../common/errors/business.exception';
 import { PrismaService } from '../../database/prisma.service';
 import { RidesService } from '../rides/rides.service';
 import { regrasDaCarteira, semSaldo } from '../painel-motorista/regras-carteira';
+import { nomeDaForma, recebeEstaForma } from '../drivers/formas-de-pagamento';
 import { PracasService } from '../pracas/pracas.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { avisarOfertaNova } from '../rides/ofertas-ao-vivo';
@@ -367,7 +368,7 @@ export class CentralService {
 
     const motorista = await this.prisma.driver.findUnique({
       where: { id: driverId },
-      include: { location: true, vehicles: { where: { isActive: true }, take: 1 }, user: { select: { name: true } } },
+      include: { location: true, vehicles: { where: { isActive: true }, take: 1 }, user: { select: { name: true, metadata: true } } },
     });
     if (!motorista || motorista.status !== DriverStatus.APPROVED) throw BusinessException.validation('Motorista nao aprovado.');
     // Mesma conta no app do passageiro e no do motorista: ninguem leva a
@@ -388,6 +389,12 @@ export class CentralService {
     if (corridaDeTeste !== motoristaDeTeste) {
       throw BusinessException.validation(
         corridaDeTeste ? 'Corrida de teste so vai para motorista de teste.' : 'Motorista de teste nao recebe corrida de verdade.',
+      );
+    }
+
+    if (!recebeEstaForma(motorista.user.metadata, corrida.paymentMethodType)) {
+      throw BusinessException.validation(
+        `${motorista.user.name} nao recebe ${nomeDaForma(corrida.paymentMethodType)}. Escolha outro motorista.`,
       );
     }
 
