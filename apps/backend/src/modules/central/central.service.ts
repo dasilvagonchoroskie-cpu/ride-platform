@@ -77,14 +77,17 @@ export class CentralService {
     const daPraca = await this.pracas.ondeCorridas(praca);
     const ids = await this.pracas.idsDeMotoristas(praca);
     const dosMotoristas = ids ? { id: { in: ids } } : {};
+    // Contas de revisao da loja nunca entram nos numeros.
+    const { usuarios: deRevisao } = await this.prisma.idsDeRevisao();
+    const semRevisao = { passengerId: { notIn: deRevisao } };
     const sosDaPraca = await this.pracas.ondeSos(praca);
     const [ativas, concluidasHoje, online, ocupados, soma, sos, pendentes, ultimoPendente] = await Promise.all([
-      this.prisma.ride.count({ where: { status: { in: ABERTAS.filter((s) => s !== 'SCHEDULED') }, ...daPraca } }),
-      this.prisma.ride.count({ where: { status: RideStatus.COMPLETED, finishedAt: { gte: hoje }, ...daPraca } }),
-      this.prisma.driver.count({ where: { isOnline: true, status: DriverStatus.APPROVED, ...dosMotoristas } }),
-      this.prisma.ride.count({ where: { status: { in: EM_ANDAMENTO }, ...daPraca } }),
+      this.prisma.ride.count({ where: { status: { in: ABERTAS.filter((s) => s !== 'SCHEDULED') }, ...daPraca, ...semRevisao } }),
+      this.prisma.ride.count({ where: { status: RideStatus.COMPLETED, finishedAt: { gte: hoje }, ...daPraca, ...semRevisao } }),
+      this.prisma.driver.count({ where: { isOnline: true, status: DriverStatus.APPROVED, userId: { notIn: deRevisao }, ...dosMotoristas } }),
+      this.prisma.ride.count({ where: { status: { in: EM_ANDAMENTO }, ...daPraca, ...semRevisao } }),
       this.prisma.ride.aggregate({
-        where: { status: RideStatus.COMPLETED, finishedAt: { gte: hoje }, ...daPraca },
+        where: { status: RideStatus.COMPLETED, finishedAt: { gte: hoje }, ...daPraca, ...semRevisao },
         _sum: { finalFareCents: true, commissionCents: true },
       }),
       this.prisma.safetyEvent.count({ where: { type: 'PANIC_BUTTON', resolved: false, ...sosDaPraca } }),
@@ -906,9 +909,10 @@ export class CentralService {
     const desde = new Date(inicioDeHoje().getTime() - (Math.max(dias, 1) - 1) * DIA);
     const daPraca = await this.pracas.ondeCorridas(praca);
     const ids = await this.pracas.idsDeMotoristas(praca);
+    const { usuarios: deRevisao } = await this.prisma.idsDeRevisao();
     const concluidas = await this.prisma.ride.groupBy({
       by: ['paymentMethodType'],
-      where: { status: RideStatus.COMPLETED, finishedAt: { gte: desde }, ...daPraca },
+      where: { status: RideStatus.COMPLETED, finishedAt: { gte: desde }, ...daPraca, passengerId: { notIn: deRevisao } },
       _sum: { finalFareCents: true, commissionCents: true, discountCents: true },
       _count: { _all: true },
     });

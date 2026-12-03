@@ -53,9 +53,15 @@ export class LimpezaService {
     };
   }
 
+  /** Contas de teste que podem ser apagadas: as de revisao da loja ficam (o Google usa). */
+  private async contasApagaveis(): Promise<Prisma.UserWhereInput> {
+    const { usuarios } = await this.prisma.idsDeRevisao();
+    return { ...this.ondeTeste(), id: { notIn: usuarios } };
+  }
+
   async resumo() {
     const [contasTeste, corridas, movimentos, saques, sos, avaliacoes, contas, cuponsTeste] = await Promise.all([
-      this.prisma.user.count({ where: this.ondeTeste() }),
+      this.contasApagaveis().then((where) => this.prisma.user.count({ where })),
       this.prisma.ride.count(),
       this.prisma.walletTransaction.count(),
       this.prisma.payout.count(),
@@ -73,7 +79,7 @@ export class LimpezaService {
   // ------------------------------------------------------------------
 
   async apagarDadosDeTeste(adminId: string) {
-    const contas = await this.prisma.user.findMany({ where: this.ondeTeste(), select: { id: true } });
+    const contas = await this.prisma.user.findMany({ where: await this.contasApagaveis(), select: { id: true } });
     const r = await this.apagarUsuarios(contas.map((c) => c.id), { comCorridas: true });
     // Cupons do teste (TESTE + numeros).
     const cupons = await this.prisma.$executeRaw`DELETE FROM coupons WHERE code ~ '^TESTE[0-9]+$'`;

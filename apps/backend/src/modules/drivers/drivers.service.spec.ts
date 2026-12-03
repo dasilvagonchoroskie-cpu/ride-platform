@@ -25,6 +25,7 @@ function montar(
     saldo?: number | null;
     settings?: Array<{ key: string; value: unknown }>;
     presencial?: boolean;
+    revisao?: boolean;
   } = {},
 ) {
   const driver =
@@ -47,6 +48,7 @@ function montar(
     },
     driver: { findUnique: jest.fn(async () => ({ id: 'd1', user: {}, vehicles: [], wallet: null })) },
     user: { findUnique: jest.fn(async () => ({ metadata: {} })) },
+    contaDeRevisao: jest.fn(async () => opcoes.revisao === true),
     $executeRaw: jest.fn(async () => 0),
     $queryRaw: jest.fn(async () => []),
   };
@@ -104,6 +106,12 @@ describe('Ficar online', () => {
   it('documentos pendentes: recusa e diz quais faltam', async () => {
     const { servico } = montar({ docs: [] });
     await expect(servico.setOnline('u1', true)).rejects.toThrow('Documentos pendentes');
+  });
+
+  it('conta de revisao da loja fica online sem fotos de documento', async () => {
+    const { servico, repo } = montar({ docs: [], revisao: true });
+    await servico.setOnline('u1', true);
+    expect(repo.update).toHaveBeenCalledWith('d1', { isOnline: true });
   });
 
   it('aprovado com conferencia presencial pode ficar online mesmo sem as fotos no sistema', async () => {

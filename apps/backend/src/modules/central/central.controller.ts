@@ -67,6 +67,7 @@ export class AdminCentralController {
   ) {}
 
   @Get('seguranca/banco')
+  @UseGuards(SoDonoGuard)
   @ApiOperation({ summary: 'Auditoria: tabelas do banco sem RLS (devem ser so as de extensoes, como spatial_ref_sys)' })
   segurancaDoBanco() {
     return this.prisma.tabelasSemRls();

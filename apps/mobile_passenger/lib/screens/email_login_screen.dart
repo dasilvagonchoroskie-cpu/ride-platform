@@ -14,7 +14,10 @@ import 'reset_password_screen.dart';
 /// Entrar pelo e-mail: com o codigo que chega no e-mail (gratis) ou com a
 /// senha criada no cadastro. Conta nova tambem nasce por aqui.
 class EmailLoginScreen extends StatefulWidget {
-  const EmailLoginScreen({super.key, this.aviso});
+  const EmailLoginScreen({super.key, this.aviso, this.criarConta = false});
+
+  /// Veio do botao "Criar conta": so o codigo no e-mail (conta nova nao tem senha).
+  final bool criarConta;
 
   /// Explicacao no topo (ex.: telefone sem conta: a conta nasce pelo e-mail).
   final String? aviso;
@@ -87,10 +90,10 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
   Widget build(BuildContext context) {
     final codigoLigado = context.watch<ConfigState>().loginEmail;
     // Veio criar conta (telefone sem conta): direto pelo codigo no e-mail.
-    final comSenha = _comSenha ?? (widget.aviso != null ? false : !codigoLigado);
+    final comSenha = !widget.criarConta && (_comSenha ?? (widget.aviso != null ? false : !codigoLigado));
 
     return TelaFormulario(
-      titulo: 'Entrar com e-mail',
+      titulo: widget.criarConta ? 'Criar conta' : 'Entrar com e-mail',
       child: ListView(
         padding: const EdgeInsets.fromLTRB(Spacing.xl, Spacing.xl, Spacing.xl, Spacing.xl),
         children: [
@@ -108,7 +111,9 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
           ],
           if (!comSenha) ...[
             Text(
-              'Você recebe um código de 6 números no e-mail. Se ainda não tem conta, ela é criada agora.',
+              widget.criarConta
+                  ? 'Digite seu e-mail. Você recebe um código de 6 números e cria a sua conta. Se o e-mail já tiver cadastro, você entra nele.'
+                  : 'Você recebe um código de 6 números no e-mail. Se ainda não tem conta, ela é criada agora.',
               style: AppText.body.copyWith(fontSize: 17, color: AppColors.textMuted, height: 1.4),
             ),
             const SizedBox(height: Spacing.xl),
@@ -145,7 +150,7 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
             BotaoPrincipal(texto: 'Receber código', carregando: _carregando, aoTocar: _receberCodigo),
           const EntrarComGoogle(),
           const SizedBox(height: Spacing.md),
-          if (codigoLigado)
+          if (codigoLigado && !widget.criarConta)
             Center(
               child: TextButton(
                 onPressed: () => setState(() => _comSenha = !comSenha),

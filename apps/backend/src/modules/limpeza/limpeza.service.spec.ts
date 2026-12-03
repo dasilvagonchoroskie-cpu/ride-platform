@@ -10,6 +10,7 @@ function montar(opcoes: {
   contas?: Array<{ id: string; name: string; role: string; _count: { ridesAsPassenger: number }; driver?: { _count: { rides: number } } | null }>;
   backupFalha?: boolean;
   schemasDeBackup?: string[];
+  deRevisao?: string[];
 } = {}) {
   const chamadas: Chamada[] = [];
   const anota = (tabela: string, metodo: string) =>
@@ -43,10 +44,11 @@ function montar(opcoes: {
   const prisma = {
     user: {
       findMany: jest.fn(async (a: { where?: { id?: { in: string[] } } }) =>
-        a?.where?.id ? (opcoes.contas ?? []) : (opcoes.contas ?? []).map((c) => ({ id: c.id })),
+        a?.where?.id?.in ? (opcoes.contas ?? []) : (opcoes.contas ?? []).map((c) => ({ id: c.id })),
       ),
       count: jest.fn(async () => 0),
     },
+    idsDeRevisao: jest.fn(async () => ({ usuarios: opcoes.deRevisao ?? [], motoristas: [] })),
     ride: { count: jest.fn(async () => 0) },
     walletTransaction: { count: jest.fn(async () => 0) },
     payout: { count: jest.fn(async () => 0) },
@@ -108,6 +110,15 @@ describe('Limpeza de dados', () => {
     await servico.apagarContas(['b'], 'dono');
     expect(prisma.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ actorId: 'dono', action: 'APAGAR_CONTAS', entity: 'limpeza' }),
+    });
+  });
+
+  it('dados de teste: as contas de revisao da loja ficam (nao sao apagadas)', async () => {
+    const { servico, prisma } = montar({ deRevisao: ['rev1', 'rev2'] });
+    await servico.apagarDadosDeTeste('dono');
+    expect(prisma.user.findMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ id: { notIn: ['rev1', 'rev2'] } }),
+      select: { id: true },
     });
   });
 

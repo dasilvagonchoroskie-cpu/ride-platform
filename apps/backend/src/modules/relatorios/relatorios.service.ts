@@ -141,8 +141,11 @@ export class RelatoriosService {
       titulo = 'Relatório de faturamento da cidade';
     }
 
+    // Contas de revisao da loja nunca entram no faturamento.
+    const { usuarios: deRevisao } = await this.prisma.idsDeRevisao();
+    const semRevisao = { passengerId: { notIn: deRevisao } };
     const concluidas = await this.prisma.ride.findMany({
-      where: { status: RideStatus.COMPLETED, finishedAt: { gte: inicio, lt: fim }, ...onde },
+      where: { status: RideStatus.COMPLETED, finishedAt: { gte: inicio, lt: fim }, ...onde, ...semRevisao },
       orderBy: { finishedAt: 'asc' },
       select: {
         id: true,
@@ -162,7 +165,7 @@ export class RelatoriosService {
       },
     });
     const canceladas = await this.prisma.ride.count({
-      where: { cancelledAt: { gte: inicio, lt: fim }, status: { not: RideStatus.EXPIRED }, ...onde },
+      where: { cancelledAt: { gte: inicio, lt: fim }, status: { not: RideStatus.EXPIRED }, ...onde, ...semRevisao },
     });
 
     const valor = (c: (typeof concluidas)[number]) => c.finalFareCents ?? c.estimatedFareCents;

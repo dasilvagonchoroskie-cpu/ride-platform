@@ -12,7 +12,7 @@ import '../state/config_state.dart';
 import 'email_login_screen.dart';
 import 'phone_screen.dart';
 
-/// Primeira tela de quem ainda nao entrou: marca e o botao Entrar.
+/// Primeira tela de quem ainda nao entrou: marca, "Entrar" e "Criar conta".
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
@@ -48,7 +48,8 @@ class WelcomeScreen extends StatelessWidget {
               ),
             ),
             SafeArea(
-              child: Padding(
+              child: _Rolavel(
+                child: Padding(
                 padding: const EdgeInsets.fromLTRB(Spacing.xl, Spacing.xl, Spacing.xl, Spacing.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -101,6 +102,13 @@ class WelcomeScreen extends StatelessWidget {
                         );
                       },
                     ),
+                    const SizedBox(height: Spacing.md),
+                    BotaoContorno(
+                      texto: 'Criar conta',
+                      aoTocar: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => const EmailLoginScreen(criarConta: true)),
+                      ),
+                    ),
                     const EntrarComGoogle(),
                     if (app.isDemo) ...[
                       const SizedBox(height: Spacing.md),
@@ -111,9 +119,30 @@ class WelcomeScreen extends StatelessWidget {
                     ],
                   ],
                 ),
+                ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ocupa a tela toda e, em tela pequena ou com letra grande, rola em vez de
+/// cortar os botoes.
+class _Rolavel extends StatelessWidget {
+  const _Rolavel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, tela) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: tela.maxHeight),
+          child: IntrinsicHeight(child: child),
         ),
       ),
     );
@@ -141,7 +170,9 @@ class _Selo extends StatelessWidget {
         children: [
           Icon(icone, size: 15, color: AppColors.gold),
           const SizedBox(width: 6),
-          Text(texto, style: AppText.caption.copyWith(color: AppColors.text, fontWeight: FontWeight.w600)),
+          Flexible(
+            child: Text(texto, style: AppText.caption.copyWith(color: AppColors.text, fontWeight: FontWeight.w600)),
+          ),
         ],
       ),
     );

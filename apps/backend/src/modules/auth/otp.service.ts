@@ -52,6 +52,11 @@ export class OtpService {
     return conta.role !== UserRole.ADMIN && meta?.teste === true;
   }
 
+  /** E-mail que esta na lista de revisao da loja agora (lista vazia = modo desligado). */
+  ehContaDeRevisao(email?: string): boolean {
+    return !!email && !!this.config.otp.contasRevisao?.[email.trim().toLowerCase()];
+  }
+
   private chaveTesteValida(chave?: string): boolean {
     const certa = this.config.otp.chaveTeste;
     return !!certa && !!chave && chave.length === certa.length && safeCompare(chave, certa);
