@@ -15,6 +15,7 @@ import { PracasService } from './pracas.service';
 import { codigoDaPraca } from './pracas.store';
 import type { Praca } from './pracas.store';
 import { SoDonoGuard } from './so-dono.guard';
+import { DISTANCIA_MAXIMA_KM, DISTANCIA_MINIMA_KM } from '../rides/chamada';
 
 const camposDaPraca = {
   nome: z.string().trim().min(2).max(80),
@@ -32,6 +33,12 @@ const camposDaPraca = {
   fonteBusca: z.enum(['tomtom', 'google']),
   /** A viagem so inicia com o codigo de embarque do passageiro. */
   exigirCodigoEmbarque: z.boolean(),
+  /** Ate que distancia (km, em linha reta) o motorista e chamado. */
+  distanciaMaximaKm: z
+    .number()
+    .min(DISTANCIA_MINIMA_KM, 'Distância mínima para chamar: 0,3 km.')
+    .max(DISTANCIA_MAXIMA_KM, 'Distância máxima para chamar: 50 km.')
+    .optional(),
 };
 
 /** Cidade nova: o que nao vier ganha o valor padrao. */

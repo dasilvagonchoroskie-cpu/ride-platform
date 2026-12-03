@@ -2030,7 +2030,11 @@ class Praca {
     this.whatsapp,
     this.fonteBusca = 'tomtom',
     this.exigirCodigoEmbarque = true,
+    this.distanciaMaximaKm = 10,
   });
+
+  /// Ate que distancia (km, em linha reta) o motorista e chamado.
+  final double distanciaMaximaKm;
 
   /// Corrida pedida pelo app so inicia com o codigo de embarque do passageiro.
   final bool exigirCodigoEmbarque;
@@ -2058,6 +2062,7 @@ class Praca {
         whatsapp: j['whatsapp'] as String?,
         fonteBusca: j['fonteBusca'] == 'google' ? 'google' : 'tomtom',
         exigirCodigoEmbarque: j['exigirCodigoEmbarque'] != false,
+        distanciaMaximaKm: _num(j['distanciaMaximaKm']) ?? 10,
       );
 }
 

@@ -114,6 +114,7 @@ bool _comPedidoDeDados = false;
 
 /// Pedidos que a Central mandou sobre dados pessoais (metodo, caminho, corpo).
 final List<String> _pedidosDeDados = [];
+final List<String> _pedidosDePracas = [];
 
 /// Pedido de exclusao de conta pela pagina da internet (11/10/2026).
 bool _comPedidoExclusaoConta = false;
@@ -808,6 +809,9 @@ MockClient _servidor() => MockClient((http.Request r) async {
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
       }
+      if (r.url.path.startsWith('/api/admin/pracas/') && r.method == 'PATCH') {
+        _pedidosDePracas.add(r.body);
+      }
       if (r.url.path.startsWith('/api/admin/dados/') && r.method != 'GET') {
         _pedidosDeDados.add('${r.method} ${r.url.path} ${r.body}');
       }
@@ -1039,6 +1043,40 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Voltar'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('Cidade: distância para chamar motoristas é conferida e enviada (celular pequeno)', (tester) async {
+    _pedidosDePracas.clear();
+    await _abrir(tester, const CidadesEquipeTela(), pequena: true);
+    await _carregar(tester);
+    expect(find.textContaining('Chama motoristas até 10 km do embarque'), findsWidgets);
+    await tester.tap(find.text('Goiatuba - GO'));
+    await tester.pumpAndSettle();
+    final campo = find.widgetWithText(TextField, 'Chamar motoristas até (km)');
+    await tester.ensureVisible(campo);
+    await tester.pumpAndSettle();
+    for (final ruim in ['', '0', '0,1', '51', 'abc']) {
+      await tester.enterText(campo, ruim);
+      await tester.tap(find.text('Salvar'));
+      await tester.pumpAndSettle();
+      expect(find.text(erroDaDistancia), findsOneWidget, reason: ruim);
+    }
+    expect(_pedidosDePracas, isEmpty);
+    await tester.enterText(campo, '1,5');
+    await tester.tap(find.text('Salvar'));
+    await _carregar(tester);
+    expect(_pedidosDePracas.single, contains('"distanciaMaximaKm":1.5'));
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Distância para chamar: sem o campo vale 10 km; vírgula e ponto servem', () {
+    expect(Praca.fromJson(const {'id': 'a'}).distanciaMaximaKm, 10);
+    expect(Praca.fromJson(const {'id': 'a', 'distanciaMaximaKm': 1}).distanciaMaximaKm, 1);
+    expect(kmDoTexto(' 1,5 '), 1.5);
+    expect(kmDoTexto('0.3'), 0.3);
+    expect(kmDoTexto('NaN'), isNull);
+    expect(kmEmTexto(10), '10');
+    expect(kmEmTexto(1.5), '1,5');
   });
 
   test('Cidade sem o campo (cadastro antigo) vale como ligada', () {

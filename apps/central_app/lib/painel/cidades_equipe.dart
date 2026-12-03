@@ -163,7 +163,8 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
                 subtitle: Text(
                   '${c.ativa ? 'Atendendo' : 'Desligada'} · raio de ${c.raioKm.round()} km'
                   '${c.whatsapp == null ? '' : ' · WhatsApp ${telefoneBonito(c.whatsapp)}'}'
-                  '\nCódigo de embarque: ${c.exigirCodigoEmbarque ? 'ligado' : 'desligado'}',
+                  '\nCódigo de embarque: ${c.exigirCodigoEmbarque ? 'ligado' : 'desligado'}'
+                  '\nChama motoristas até ${kmEmTexto(c.distanciaMaximaKm)} km do embarque',
                   style: AppText.caption.copyWith(color: AppColors.textMuted),
                 ),
                 trailing: const Icon(Icons.edit_outlined),
@@ -254,6 +255,7 @@ class _NovaCidadeState extends State<_NovaCidade> {
   final _nome = TextEditingController();
   final _uf = TextEditingController();
   final _raio = TextEditingController(text: '30');
+  final _distancia = TextEditingController(text: '10');
   List<Lugar> _achados = const [];
   Lugar? _escolhido;
   bool _buscando = false;
@@ -262,7 +264,7 @@ class _NovaCidadeState extends State<_NovaCidade> {
 
   @override
   void dispose() {
-    for (final c in [_busca, _nome, _uf, _raio]) {
+    for (final c in [_busca, _nome, _uf, _raio, _distancia]) {
       c.dispose();
     }
     super.dispose();
@@ -303,6 +305,8 @@ class _NovaCidadeState extends State<_NovaCidade> {
     if (_nome.text.trim().length < 2) { setState(() => _erro = 'Digite o nome da cidade.'); return; }
     if (!RegExp(r'^[A-Za-z]{2}$').hasMatch(_uf.text.trim())) { setState(() => _erro = 'UF com 2 letras (ex.: GO, RS).'); return; }
     if (raio < 5 || raio > 300) { setState(() => _erro = 'Raio de 5 a 300 km.'); return; }
+    final distancia = kmDoTexto(_distancia.text);
+    if (distancia == null) { setState(() => _erro = erroDaDistancia); return; }
     Navigator.of(context).pop({
       'nome': _nome.text.trim(),
       'uf': _uf.text.trim().toUpperCase(),
@@ -310,6 +314,7 @@ class _NovaCidadeState extends State<_NovaCidade> {
       'longitude': l.coords.longitude,
       'raioKm': raio,
       'exigirCodigoEmbarque': _codigo,
+      'distanciaMaximaKm': distancia,
     });
   }
 
@@ -354,6 +359,7 @@ class _NovaCidadeState extends State<_NovaCidade> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'Raio atendido (km)', helperText: 'Até onde vão as corridas desta cidade, a partir do centro.'),
             ),
+            CampoDistanciaDaChamada(controller: _distancia),
             ChaveDoCodigoDeEmbarque(ligado: _codigo, aoMudar: (v) => setState(() => _codigo = v)),
             if (_erro != null) ...[
               const SizedBox(height: Spacing.sm),
@@ -370,6 +376,34 @@ class _NovaCidadeState extends State<_NovaCidade> {
   }
 }
 
+const erroDaDistancia = 'Distância para chamar: de 0,3 a 50 km.';
+
+/// "1,5" ou "1.5" em km; nulo se estiver fora de 0,3 a 50.
+double? kmDoTexto(String texto) {
+  final km = double.tryParse(texto.trim().replaceAll(',', '.'));
+  return km == null || !(km >= 0.3 && km <= 50) ? null : km;
+}
+
+String kmEmTexto(double km) => km == km.roundToDouble() ? km.round().toString() : km.toString().replaceAll('.', ',');
+
+/// Ate que distancia do embarque o motorista e chamado.
+class CampoDistanciaDaChamada extends StatelessWidget {
+  const CampoDistanciaDaChamada({super.key, required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(
+          labelText: 'Chamar motoristas até (km)',
+          helperText: 'Distância em linha reta do embarque. Só o mais próximo é chamado.',
+          helperMaxLines: 2,
+        ),
+      );
+}
+
 class _EditarCidade extends StatefulWidget {
   const _EditarCidade({required this.cidade});
 
@@ -381,6 +415,7 @@ class _EditarCidade extends StatefulWidget {
 
 class _EditarCidadeState extends State<_EditarCidade> {
   late final _raio = TextEditingController(text: widget.cidade.raioKm.round().toString());
+  late final _distancia = TextEditingController(text: kmEmTexto(widget.cidade.distanciaMaximaKm));
   late final _whatsapp = TextEditingController(text: widget.cidade.whatsapp ?? '');
   late bool _ativa = widget.cidade.ativa;
   late bool _codigo = widget.cidade.exigirCodigoEmbarque;
@@ -390,6 +425,7 @@ class _EditarCidadeState extends State<_EditarCidade> {
   @override
   void dispose() {
     _raio.dispose();
+    _distancia.dispose();
     _whatsapp.dispose();
     super.dispose();
   }
@@ -399,8 +435,11 @@ class _EditarCidadeState extends State<_EditarCidade> {
     final zap = _whatsapp.text.replaceAll(RegExp(r'\D'), '');
     if (raio < 5 || raio > 300) { setState(() => _erro = 'Raio de 5 a 300 km.'); return; }
     if (zap.isNotEmpty && (zap.length < 10 || zap.length > 13)) { setState(() => _erro = 'WhatsApp com DDD (só números).'); return; }
+    final distancia = kmDoTexto(_distancia.text);
+    if (distancia == null) { setState(() => _erro = erroDaDistancia); return; }
     Navigator.of(context).pop({
       'raioKm': raio,
+      'distanciaMaximaKm': distancia,
       'ativa': _ativa,
       'whatsapp': zap.isEmpty ? null : (zap.length <= 11 ? '55$zap' : zap),
       'fonteBusca': _fonte,
@@ -424,6 +463,7 @@ class _EditarCidadeState extends State<_EditarCidade> {
             ),
             ChaveDoCodigoDeEmbarque(ligado: _codigo, aoMudar: (v) => setState(() => _codigo = v)),
             TextField(controller: _raio, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Raio atendido (km)')),
+            CampoDistanciaDaChamada(controller: _distancia),
             TextField(
               controller: _whatsapp,
               keyboardType: TextInputType.phone,

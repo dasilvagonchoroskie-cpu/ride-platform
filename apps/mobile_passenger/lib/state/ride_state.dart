@@ -758,7 +758,9 @@ class RideState extends ChangeNotifier {
     avisoEncerramento = switch (ride.status) {
       RideStatus.cancelledByDriver => 'O motorista cancelou a corrida. Você pode pedir outra.',
       RideStatus.cancelledBySystem => 'A Central cancelou a corrida.',
-      RideStatus.expired => 'Nenhum motorista disponível agora. Tente de novo em alguns minutos.',
+      RideStatus.expired => ride.motoristaNaoAceitou
+          ? 'O motorista não aceitou a corrida. Peça de novo para chamarmos outro.'
+          : 'Nenhum motorista disponível agora. Tente de novo em alguns minutos.',
       _ => null,
     };
     if (avisoEncerramento != null) avisar(avisoEncerramento!);

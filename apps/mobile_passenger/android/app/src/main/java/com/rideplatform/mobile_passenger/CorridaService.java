@@ -212,7 +212,11 @@ public class CorridaService extends Service {
                     avisar(ID_AVISO, "A Central cancelou a corrida", "Abra o aplicativo para ver o motivo.", false);
                     break;
                 case "EXPIRED":
-                    avisar(ID_AVISO, "Nenhum motorista disponível agora", "Tente de novo em alguns minutos.", false);
+                    if (ride.optString("cancellationReason", "").contains("nao aceitou")) {
+                        avisar(ID_AVISO, "O motorista não aceitou a corrida", "Peça de novo para chamarmos outro.", false);
+                    } else {
+                        avisar(ID_AVISO, "Nenhum motorista disponível agora", "Tente de novo em alguns minutos.", false);
+                    }
                     break;
                 default:
                     break;
