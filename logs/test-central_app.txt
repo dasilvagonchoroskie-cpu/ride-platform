@@ -6,110 +6,151 @@
 00:00 +4: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/renovacao_login_test.dart: refresh recusado de verdade: sessao expira
 00:00 +5: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/renovacao_login_test.dart: servidor fora (5xx) na renovacao: erro de conexao, o login continua guardado
 00:01 +6: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
-00:02 +7: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
-00:02 +8: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
-00:02 +9: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
-00:02 +10: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
-00:02 +11: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
-00:02 +12: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
-00:02 +13: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
-00:03 +14: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/recuperar_acesso_test.dart: motorista: tudo conferido libera e manda so as conferencias (sem documento)
-00:04 +15: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/recuperar_acesso_test.dart: motorista: tudo conferido libera e manda so as conferencias (sem documento)
-00:04 +16: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/recuperar_acesso_test.dart: motorista: tudo conferido libera e manda so as conferencias (sem documento)
-00:05 +17: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/recuperar_acesso_test.dart: motorista: tudo conferido libera e manda so as conferencias (sem documento)
-00:05 +18: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Visao Geral: indicadores em cima do mapa e toque no carro
-00:05 +19: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/recuperar_acesso_test.dart: faltou conferir: nao libera e mostra o que faltou
-00:05 +20: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Despacho: fila, em andamento, escolher motorista e corrida manual
-00:06 +21: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Despacho: fila, em andamento, escolher motorista e corrida manual
-00:06 +22: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: lista, detalhe com documento, financeiro e carteira
-00:07 +23: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: lista, detalhe com documento, financeiro e carteira
-00:07 +24: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: lista, detalhe com documento, financeiro e carteira
-00:07 +25: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: lista, detalhe com documento, financeiro e carteira
-00:07 +26: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: lista, detalhe com documento, financeiro e carteira
-00:07 +27: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: lista, detalhe com documento, financeiro e carteira
-00:07 +28: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: lista, detalhe com documento, financeiro e carteira
-00:07 +29: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: lista, detalhe com documento, financeiro e carteira
-00:07 +30: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: lista, detalhe com documento, financeiro e carteira
-00:07 +31: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral mostra a frota inteira, com ciano so no Comercio e vermelho no SOS
-00:08 +32: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral mostra a frota inteira, com ciano so no Comercio e vermelho no SOS
-00:08 +33: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: excluir pelo cadastro do motorista
-00:09 +34: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral legenda explica as cores e os filtros mostram as contagens
-00:09 +35: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral legenda explica as cores e os filtros mostram as contagens
-00:09 +36: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Passageiros: selecionar e excluir com confirmacao
-00:10 +37: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral filtros so mudam o desenho: Comercio, Motos, Livres e SOS
-00:10 +38: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Tarifas: categorias, noturna, nova categoria e multiplicador
-00:11 +39: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral detalhe: entrega do Comercio pedida pelo aplicativo
-00:11 +40: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
-00:11 +41: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
-00:11 +42: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
-00:11 +43: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
-00:12 +44: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
-00:12 +45: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
-00:13 +46: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
-00:13 +47: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
-00:14 +48: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
-00:14 +49: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central anotar a validade do CRLV: data invalida nao vai; data valida grava, mostra VENCIDO e pode limpar
-00:14 +50: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: sem conexao mostra o erro e tenta de novo; operador so consulta
-00:15 +51: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +52: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +53: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +54: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +55: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +56: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +57: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +58: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +59: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +60: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +61: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +62: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +63: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
-00:15 +64: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Tela pequena e letra grande: cidades e equipe sem estourar
-00:15 +65: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Categorias (05/11/2026): liga e desliga na cidade, sem abrir Tarifas
-00:16 +66: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Tarifas por cidade: Conforto ligado so em Goiatuba, voltar ao padrao
-00:16 +67: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Tarifas por cidade: Conforto ligado so em Goiatuba, voltar ao padrao
-00:17 +68: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Cadastrar motorista: confere os campos, manda tudo e da o saldo inicial
-00:17 +69: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Cadastrar motorista: confere os campos, manda tudo e da o saldo inicial
-00:18 +70: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Cadastrar motorista: confere os campos, manda tudo e da o saldo inicial
-00:18 +71: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Cadastrar motorista: confere os campos, manda tudo e da o saldo inicial
+00:01 +7: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
+00:01 +8: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
+00:01 +9: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
+00:01 +10: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
+00:01 +11: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
+00:01 +12: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: operador de uma cidade ve so a cidade dele e sem as abas do dono
+00:02 +13: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_da_cidade_test.dart: uma cidade so: abre na cidade, e nao colado nos motoristas
+00:03 +14: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_da_cidade_test.dart: uma cidade so: abre na cidade, e nao colado nos motoristas
+00:03 +15: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Cidade: chave do código de embarque aparece ligada e pode ser desligada (celular pequeno)
+00:03 +16: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_da_cidade_test.dart: duas cidades em "Todas": continua mostrando as cidades
+00:03 +17: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Cidade: distância para chamar motoristas é conferida e enviada (celular pequeno)
+00:03 +18: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Cidade: distância para chamar motoristas é conferida e enviada (celular pequeno)
+00:04 +19: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_da_cidade_test.dart: legenda recolhe pela setinha e fica assim ao voltar
+00:04 +20: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_da_cidade_test.dart: legenda recolhe pela setinha e fica assim ao voltar
+00:04 +21: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_da_cidade_test.dart: legenda recolhe pela setinha e fica assim ao voltar
+00:04 +22: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Novo operador: com 6 cidades, Itumbiara (a ultima) aparece e e escolhida
+00:04 +23: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Limpeza de dados: resumo, apagar teste com confirmacao e contas
+00:04 +24: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Visao Geral: indicadores em cima do mapa e toque no carro
+00:05 +25: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Visao Geral: indicadores em cima do mapa e toque no carro
+00:05 +26: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Despacho: fila, em andamento, escolher motorista e corrida manual
+00:05 +27: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/recuperar_acesso_test.dart: motorista: tudo conferido libera e manda so as conferencias (sem documento)
+00:07 +28: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/recuperar_acesso_test.dart: motorista: tudo conferido libera e manda so as conferencias (sem documento)
+00:07 +29: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: selecionar e excluir varios
+00:07 +30: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/recuperar_acesso_test.dart: faltou conferir: nao libera e mostra o que faltou
+00:07 +31: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: excluir pelo cadastro do motorista
+00:08 +32: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Motoristas: excluir pelo cadastro do motorista
+00:08 +33: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Passageiros: busca, bloqueado e historico
+00:08 +34: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Passageiros: selecionar e excluir com confirmacao
+00:08 +35: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Passageiros: selecionar e excluir com confirmacao
+00:08 +36: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Matriz: ligar pede confirmacao, desligar vale na hora (celular pequeno)
+00:10 +37: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Matriz: ligar pede confirmacao, desligar vale na hora (celular pequeno)
+00:11 +38: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
+00:11 +39: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
+00:12 +40: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: cadastra, edita, desativa e exclui parceiro
+00:12 +41: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Historico: recusa do servidor e falta de rede aparecem na tela
+00:13 +42: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Clube de Vantagens: sem conexao mostra o erro e tenta de novo; operador so consulta
+00:13 +43: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:13 +44: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:13 +45: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:13 +46: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:13 +47: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:13 +48: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:13 +49: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:13 +50: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:13 +51: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:14 +52: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:14 +53: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:14 +54: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:14 +55: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:14 +56: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Equipe: mostra as duas etapas e zera com confirmacao
+00:14 +57: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Categorias (05/11/2026): liga e desliga na cidade, sem abrir Tarifas
+00:14 +58: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Operador com a distancia liberada: confere o valor e manda so ela
+00:15 +59: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Operador com a distancia liberada: confere o valor e manda so ela
+00:15 +60: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Tarifas: preco novo aparece antes -> depois; cancelar nao grava; toque repetido grava uma vez
+00:16 +61: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Tarifas: preco novo aparece antes -> depois; cancelar nao grava; toque repetido grava uma vez
+00:16 +62: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Operador nas Tarifas: so precos; sem cobranca, comissao, categoria nova ou zonas
+00:17 +63: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Tarifas: forma de cobrar e multiplicador pedem confirmacao
+00:17 +64: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Menu do operador: precos=false, distancia=false
+00:18 +65: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Tarifas por cidade: criar categoria nova so nesta cidade
+00:18 +66: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Tarifas por cidade: criar categoria nova so nesta cidade
+00:18 +67: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Menu do operador: precos=false, distancia=true
+00:18 +68: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Pedidos de categoria: aprovar e recusar com motivo
+00:18 +69: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Toque repetido com internet lenta manda um pedido so
+00:19 +70: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Financeiro: saques e receitas
+00:19 +71: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Chaves: enquanto salva, outro toque nao manda nada
 00:19 +72: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Alertas: SOS aberto, janela fixa e encerrados
-00:19 +73: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Tipo do veiculo Moto vai para o servidor como MOTO
-00:19 +74: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Tipo do veiculo Moto vai para o servidor como MOTO
-00:19 +75: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: SOS abre a janela sozinho, faixa vermelha e menu lateral
-00:20 +76: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Tipo do veiculo Utilitário vai para o servidor como UTILITARIO
-00:20 +77: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Carteiras / Recargas: lista, recarga com confirmacao e extrato
-00:20 +78: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Comercios: lista, filtra, aprova e suspende com motivo; entregas do Comercio aparecem
-00:21 +79: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Comercios: lista, filtra, aprova e suspende com motivo; entregas do Comercio aparecem
-00:22 +80: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Editar nome, cor e faixa; trocar e tirar o logo
-00:22 +81: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Editar nome, cor e faixa; trocar e tirar o logo
-00:23 +82: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Editar nome, cor e faixa; trocar e tirar o logo
-00:23 +83: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: motorista novo aguardando aprovacao abre aviso e leva ao cadastro
-00:23 +84: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Operador (nao dono): o servidor recusa e a Central mostra o motivo
-00:23 +85: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: foto nova de motorista ativo abre aviso e leva ao cadastro
-00:24 +86: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Leitura dos dados no formato do servidor
-00:24 +87: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Fotos das telas da Central
-00:24 +87 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Dados pessoais: aprovar o pedido do motorista e editar os dados
-00:24 +88 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Dados pessoais: aprovar o pedido do motorista e editar os dados
-00:24 +89 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Dados pessoais: aprovar o pedido do motorista e editar os dados
-00:24 +90 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Dados pessoais: aprovar o pedido do motorista e editar os dados
-00:24 +91 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Dados pessoais: aprovar o pedido do motorista e editar os dados
-00:24 +92 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Dados pessoais: aprovar o pedido do motorista e editar os dados
-00:24 +93 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Dados pessoais: aprovar o pedido do motorista e editar os dados
-00:25 +94 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_config_test.dart: Imagens do mapa (ritmo da TomTom) 429 ("devagar"): espera e tenta de novo; a imagem chega
-00:25 +95 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_config_test.dart: Imagens do mapa (ritmo da TomTom) 429 ("devagar"): espera e tenta de novo; a imagem chega
-00:25 +96 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_config_test.dart: Imagens do mapa (ritmo da TomTom) 429 ("devagar"): espera e tenta de novo; a imagem chega
-00:25 +97 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_config_test.dart: Imagens do mapa (ritmo da TomTom) 429 ("devagar"): espera e tenta de novo; a imagem chega
-00:26 +98 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: pedido de exclusao de conta pela internet avisa e a Central exclui
-00:26 +99 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: pedido de exclusao de conta pela internet avisa e a Central exclui
-00:26 +100 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_config_test.dart: Imagens do mapa (ritmo da TomTom) no maximo 6 imagens baixando ao mesmo tempo
-00:27 +101 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: busca curta nao vai ao servidor
-00:27 +102 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: busca curta nao vai ao servidor
-00:27 +103 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: busca curta nao vai ao servidor
-00:27 +104 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: busca curta nao vai ao servidor
-00:27 +105 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: busca curta nao vai ao servidor
-00:28 +106 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: busca curta nao vai ao servidor
-00:28 +107 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: busca curta nao vai ao servidor
-00:28 +108 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: busca curta nao vai ao servidor
-00:28 +109 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: loja que nao pode receber entrega: mostra o motivo e nao deixa seguir
-00:28 +110 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: fluxo completo: loja, dados, preco oficial por veiculo e lancamento (despacho automatico)
-00:29 +111 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: estabelecimento NAO cadastrado: digita nome, telefone e coleta (no mapa) e lanca sem loja
-00:30 +112 ~1: All tests passed!
+00:19 +73: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Casca: a matriz ve a janela com o que a filial mudou
+00:20 +74: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/filiais_test.dart: Casca: a matriz ve a janela com o que a filial mudou
+00:20 +75: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: SOS com posicao antiga: a Central avisa que pode estar desatualizada
+00:20 +76: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: SOS com posicao antiga: a Central avisa que pode estar desatualizada
+00:20 +77: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: SOS com posicao antiga: a Central avisa que pode estar desatualizada
+00:20 +78: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Cupons: lista e novo cupom
+00:20 +79: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: SOS abre a janela sozinho, faixa vermelha e menu lateral
+00:21 +80: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: SOS abre a janela sozinho, faixa vermelha e menu lateral
+00:21 +81: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/prazo_das_fotos_test.dart: aprovar: pede anotacao e prazo, recusa vazio e manda os dias
+00:21 +82: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/prazo_das_fotos_test.dart: aprovar: pede anotacao e prazo, recusa vazio e manda os dias
+00:23 +83: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/prazo_das_fotos_test.dart: aprovar: pede anotacao e prazo, recusa vazio e manda os dias
+00:23 +84: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Entregas: liga na cidade so com moto, pedidos com status e liberar codigo
+00:23 +85: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/prazo_das_fotos_test.dart: recusar continua pedindo so o motivo, sem prazo
+00:23 +86: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Carteiras: limite do aviso "Saldo se esgotando" (padrao e voltar ao automatico)
+00:24 +87: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/prazo_das_fotos_test.dart: aprovado sem fotos: mostra o prazo e da mais prazo
+00:24 +88: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/prazo_das_fotos_test.dart: aprovado sem fotos: mostra o prazo e da mais prazo
+00:24 +89: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: foto nova de motorista ativo abre aviso e leva ao cadastro
+00:24 +90: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/prazo_das_fotos_test.dart: prazo vencido e aprovado antigo sem prazo
+00:24 +91: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/prazo_das_fotos_test.dart: prazo vencido e aprovado antigo sem prazo
+00:24 +91 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/prazo_das_fotos_test.dart: prazo vencido e aprovado antigo sem prazo
+00:25 +92 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Dados pessoais: aprovar o pedido do motorista e editar os dados
+00:25 +93 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Dados pessoais: aprovar o pedido do motorista e editar os dados
+00:25 +94 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: mudanca de dados do motorista abre aviso, faixa fixa e leva aos pedidos
+00:25 +95 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: mudanca de dados do motorista abre aviso, faixa fixa e leva aos pedidos
+00:25 +96 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: mudanca de dados do motorista abre aviso, faixa fixa e leva aos pedidos
+00:25 +97 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: mudanca de dados do motorista abre aviso, faixa fixa e leva aos pedidos
+00:25 +98 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: mudanca de dados do motorista abre aviso, faixa fixa e leva aos pedidos
+00:25 +99 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: mudanca de dados do motorista abre aviso, faixa fixa e leva aos pedidos
+00:25 +100 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: mudanca de dados do motorista abre aviso, faixa fixa e leva aos pedidos
+00:25 +101 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: mudanca de dados do motorista abre aviso, faixa fixa e leva aos pedidos
+00:25 +102 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: mudanca de dados do motorista abre aviso, faixa fixa e leva aos pedidos
+00:26 +103 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral mostra a frota inteira, com ciano so no Comercio e vermelho no SOS
+00:26 +104 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral mostra a frota inteira, com ciano so no Comercio e vermelho no SOS
+00:26 +105 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral mostra a frota inteira, com ciano so no Comercio e vermelho no SOS
+00:26 +106 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/painel_test.dart: Casca: pedido de exclusao de conta pela internet avisa e a Central exclui
+00:27 +107 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral legenda explica as cores e os filtros mostram as contagens
+00:27 +108 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral filtros so mudam o desenho: Comercio, Motos, Livres e SOS
+00:27 +109 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Mapa na Visao Geral filtros so mudam o desenho: Comercio, Motos, Livres e SOS
+00:28 +110 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Cadastrar motorista: confere os campos, manda tudo e da o saldo inicial
+00:28 +111 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Cadastrar motorista: confere os campos, manda tudo e da o saldo inicial
+00:28 +112 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Cadastrar motorista: confere os campos, manda tudo e da o saldo inicial
+00:29 +113 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Cadastrar motorista: confere os campos, manda tudo e da o saldo inicial
+00:29 +114 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Cadastrar motorista: confere os campos, manda tudo e da o saldo inicial
+00:29 +115 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central Motos lista so motos, com motorista, placa, situacao e documentos enviados
+00:29 +116 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Tipo do veiculo Moto vai para o servidor como MOTO
+00:30 +117 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Tipo do veiculo Moto vai para o servidor como MOTO
+00:30 +118 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central busca e filtro de situacao vao para o servidor
+00:30 +119 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/cadastrar_motorista_test.dart: Tipo do veiculo Utilitário vai para o servidor como UTILITARIO
+00:30 +120 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central detalhe mostra os dados e avisa que cadastro nao e autorizacao de entrega
+00:31 +121 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central lista avisa CNH vencida; CRLV so avisa depois que a Central anota a data
+00:31 +122 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central anotar a validade do CRLV: data invalida nao vai; data valida grava, mostra VENCIDO e pode limpar
+00:31 +123 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central anotar a validade do CRLV: data invalida nao vai; data valida grava, mostra VENCIDO e pode limpar
+00:31 +124 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central anotar a validade do CRLV: data invalida nao vai; data valida grava, mostra VENCIDO e pode limpar
+00:31 +125 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central anotar a validade do CRLV: data invalida nao vai; data valida grava, mostra VENCIDO e pode limpar
+00:31 +126 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central anotar a validade do CRLV: data invalida nao vai; data valida grava, mostra VENCIDO e pode limpar
+00:31 +127 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central anotar a validade do CRLV: data invalida nao vai; data valida grava, mostra VENCIDO e pode limpar
+00:32 +128 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/dinheiro_test.dart: campo: comeca em 0,00 e avisa o valor em centavos
+00:32 +129 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_operacional_test.dart: Motos e Carros na Central suspender exige motivo, avisa o servidor e permite reativar
+00:33 +130 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/varias_entregas_test.dart: Central: entrega única mostra 1 e varias entregas mostram quantas já foram concluídas
+00:33 +131 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Editar nome, cor e faixa; trocar e tirar o logo
+00:34 +132 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Editar nome, cor e faixa; trocar e tirar o logo
+00:34 +133 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Editar nome, cor e faixa; trocar e tirar o logo
+00:34 +134 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Editar nome, cor e faixa; trocar e tirar o logo
+00:34 +135 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Editar nome, cor e faixa; trocar e tirar o logo
+00:34 +136 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Editar nome, cor e faixa; trocar e tirar o logo
+00:34 +137 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/aparencia_test.dart: Editar nome, cor e faixa; trocar e tirar o logo
+00:34 +138 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_config_test.dart: Imagens do mapa (ritmo da TomTom) 429 ("devagar"): espera e tenta de novo; a imagem chega
+00:35 +139 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_config_test.dart: Imagens do mapa (ritmo da TomTom) 429 ("devagar"): espera e tenta de novo; a imagem chega
+00:36 +140 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: busca curta nao vai ao servidor
+00:36 +141 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: busca curta nao vai ao servidor
+00:36 +142 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_config_test.dart: Imagens do mapa (ritmo da TomTom) no maximo 6 imagens baixando ao mesmo tempo
+00:36 +143 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_config_test.dart: Imagens do mapa (ritmo da TomTom) no maximo 6 imagens baixando ao mesmo tempo
+00:37 +144 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: fluxo completo: loja, dados, preco oficial por veiculo e lancamento (despacho automatico)
+00:37 +145 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: fluxo completo: loja, dados, preco oficial por veiculo e lancamento (despacho automatico)
+00:37 +146 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: fluxo completo: loja, dados, preco oficial por veiculo e lancamento (despacho automatico)
+00:37 +147 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: fluxo completo: loja, dados, preco oficial por veiculo e lancamento (despacho automatico)
+00:37 +148 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: fluxo completo: loja, dados, preco oficial por veiculo e lancamento (despacho automatico)
+00:37 +149 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/mapa_config_test.dart: Contingencia (429/403) mostra o endereco em texto e abre o Google Maps
+00:37 +150 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: estabelecimento NAO cadastrado: digita nome, telefone e coleta (no mapa) e lanca sem loja
+00:38 +151 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: estabelecimento NAO cadastrado: digita nome, telefone e coleta (no mapa) e lanca sem loja
+00:38 +152 ~1: /home/runner/work/ride-platform/ride-platform/apps/central_app/test/entrega_manual_central_test.dart: estabelecimento NAO cadastrado: digita nome, telefone e coleta (no mapa) e lanca sem loja
+00:38 +153 ~1: All tests passed!
