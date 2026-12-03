@@ -9,6 +9,14 @@ import { chaveCidade, lerCidades } from '../operacao/operacao.store';
 
 type Meta = Record<string, unknown>;
 
+interface ContaDaCentral {
+  praca: string | null;
+  provisoria: boolean;
+  refazer2fa: boolean;
+  /** Operador sem a verificacao em duas etapas ligada. */
+  falta2fa: boolean;
+}
+
 /**
  * Quem ve o que na Central, por cidade (praca).
  * - Dono: conta da Central SEM praca no cadastro. Ve tudo e pode filtrar.
@@ -22,7 +30,7 @@ export class PracasService {
   constructor(private readonly prisma: PrismaService) {}
 
   private cache: { em: number; lista: Praca[] } | null = null;
-  private readonly escopos = new Map<string, { em: number; praca: string | null; provisoria: boolean; refazer2fa: boolean }>();
+  private readonly escopos = new Map<string, ContaDaCentral & { em: number }>();
   private motoristas: { em: number; mapa: Map<string, string | null> } | null = null;
 
   // ------------------------------------------------------------------
@@ -79,7 +87,12 @@ export class PracasService {
     return (await this.contaDaCentral(userId)).refazer2fa;
   }
 
-  private async contaDaCentral(userId: string): Promise<{ praca: string | null; provisoria: boolean; refazer2fa: boolean }> {
+  /** Matriz e filiais (27/11/2026): operador so usa a Central com duas etapas ligadas. */
+  async faltaDoisFatores(userId: string): Promise<boolean> {
+    return (await this.contaDaCentral(userId)).falta2fa;
+  }
+
+  private async contaDaCentral(userId: string): Promise<ContaDaCentral> {
     const c = this.escopos.get(userId);
     if (c && Date.now() - c.em < 60_000) return c;
     const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { metadata: true, role: true } });
@@ -90,6 +103,7 @@ export class PracasService {
       praca,
       provisoria: u?.role === UserRole.ADMIN && meta.senhaProvisoria === true,
       refazer2fa: u?.role === UserRole.ADMIN && meta.refazerDoisFatores === true,
+      falta2fa: !!praca && (meta.doisFatores as { ativo?: unknown } | undefined)?.ativo !== true,
     };
     this.escopos.set(userId, r);
     return r;

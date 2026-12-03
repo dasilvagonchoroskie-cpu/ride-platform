@@ -30,11 +30,20 @@ export class SenhaProvisoriaGuard implements CanActivate {
         HttpStatus.FORBIDDEN,
       );
     }
-    if (!(await this.pracas.senhaProvisoria(user.id))) return true;
-    throw new BusinessException(
-      ERROR_CODES.SENHA_PROVISORIA,
-      'Troque a senha provisoria antes de usar a Central.',
-      HttpStatus.FORBIDDEN,
-    );
+    if (await this.pracas.senhaProvisoria(user.id)) {
+      throw new BusinessException(
+        ERROR_CODES.SENHA_PROVISORIA,
+        'Troque a senha provisoria antes de usar a Central.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    if (await this.pracas.faltaDoisFatores(user.id)) {
+      throw new BusinessException(
+        ERROR_CODES.REFAZER_DOIS_FATORES,
+        'Ligue a verificacao em duas etapas antes de usar a Central.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    return true;
   }
 }

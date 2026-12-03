@@ -138,9 +138,15 @@ export class DriversService {
       include: { user: { select: { name: true, phone: true, email: true } } },
     });
     if (!d) return;
-    const admins = await this.prisma.user.findMany({
+    const contas = await this.prisma.user.findMany({
       where: { role: UserRole.ADMIN, deletedAt: null, email: { not: null } },
-      select: { id: true, email: true },
+      select: { id: true, email: true, metadata: true },
+    });
+    // Filial recebe so motorista da cidade dela; a matriz recebe todos.
+    const cidadeDele = await this.pracas.pracaDoMotorista(driverId);
+    const admins = contas.filter((c) => {
+      const praca = (c.metadata as { praca?: unknown } | null)?.praca;
+      return !praca || praca === cidadeDele;
     });
     const tel = (d.user?.phone ?? '').replace(/^\+55(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
     const texto = [

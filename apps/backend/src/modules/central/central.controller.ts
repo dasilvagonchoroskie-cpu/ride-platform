@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../database/prisma.service';
+import { FiliaisService } from '../pracas/filiais.service';
 import { PracasService } from '../pracas/pracas.service';
 import { SoDonoGuard } from '../pracas/so-dono.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -64,6 +65,7 @@ export class AdminCentralController {
     private readonly pracas: PracasService,
     private readonly prisma: PrismaService,
     private readonly sessoes: SessoesService,
+    private readonly filiais: FiliaisService,
   ) {}
 
   @Get('seguranca/banco')
@@ -76,7 +78,10 @@ export class AdminCentralController {
   @Get('overview')
   @ApiOperation({ summary: 'Indicadores do mapa: corridas ativas, concluidas hoje, motoristas, faturamento (por cidade)' })
   async overview(@CurrentUser() user: AuthenticatedUser, @Query('praca') praca?: string) {
-    return this.central.visaoGeral(await this.pracas.filtro(user, praca));
+    const resumo = await this.central.visaoGeral(await this.pracas.filtro(user, praca));
+    // So a matriz: avisar quando uma filial muda preco ou ajuste da cidade.
+    if (await this.pracas.escopoDe(user.id)) return resumo;
+    return { ...resumo, latestBranchChange: await this.filiais.ultimaDaFilial() };
   }
 
   @Post('rides')

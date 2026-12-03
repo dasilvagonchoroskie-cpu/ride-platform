@@ -17,6 +17,10 @@ import 'painel_state.dart';
 /// topo da Central, ligar/desligar, multiplicador e valores valem so naquela
 /// cidade ("Voltar ao padrão" tira o ajuste). Em "Todas as cidades" fica o
 /// padrao, com nome, figura, texto e lugares (iguais em todas).
+///
+/// Operador de cidade (Evandro, 27/11/2026): com a chave "Preços" ligada
+/// pela matriz, muda so os valores e o multiplicador da categoria na cidade
+/// dele. Cobranca, comissao, categorias e zonas continuam com a matriz.
 class TarifasTela extends StatefulWidget {
   const TarifasTela({super.key});
 
@@ -109,6 +113,8 @@ class _TarifasTelaState extends State<TarifasTela> {
       avisar(context, e.message, erro: true);
       // Outra tela salvou depois que esta abriu: carrega os valores de agora.
       if (e.statusCode == 409) await _carregar();
+      // A matriz desligou a chave com a tela aberta: a aba some.
+      if (e.statusCode == 403 && mounted) await Provider.of<PainelState>(context, listen: false).carregarEu();
     } catch (e) {
       if (mounted) avisar(context, mensagemDe(e), erro: true);
     } finally {
@@ -137,6 +143,7 @@ class _TarifasTelaState extends State<TarifasTela> {
   Widget build(BuildContext context) {
     // Trocou a cidade no topo da Central: carrega os valores dela.
     final cidadeDoTopo = context.select<PainelState, String?>((p) => p.api.praca);
+    final dono = context.select<PainelState, bool>((p) => p.dono);
     if (cidadeDoTopo != _cidadePedida && !_carregando) {
       _cidadePedida = cidadeDoTopo;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -155,8 +162,10 @@ class _TarifasTelaState extends State<TarifasTela> {
     return ListView(
       padding: const EdgeInsets.all(Spacing.md),
       children: [
-        _Cobranca(t: t, api: _api, aoSalvar: (novo) => setState(() => _t = novo)),
-        const SizedBox(height: Spacing.md),
+        if (dono) ...[
+          _Cobranca(t: t, api: _api, aoSalvar: (novo) => setState(() => _t = novo)),
+          const SizedBox(height: Spacing.md),
+        ],
         Container(
           padding: const EdgeInsets.all(Spacing.sm),
           decoration: BoxDecoration(
@@ -169,9 +178,11 @@ class _TarifasTelaState extends State<TarifasTela> {
               const SizedBox(width: Spacing.sm),
               Expanded(
                 child: Text(
-                  naCidade
-                      ? 'Categorias e valores de $nomeDaCidade. O que você salvar aqui vale só nesta cidade.'
-                      : 'Valores padrão (todas as cidades). Para mudar só uma cidade, escolha a cidade no topo.',
+                  !dono
+                      ? 'Preços de $nomeDaCidade. A matriz liberou para você ajustar e é avisada de cada mudança.'
+                      : naCidade
+                          ? 'Categorias e valores de $nomeDaCidade. O que você salvar aqui vale só nesta cidade.'
+                          : 'Valores padrão (todas as cidades). Para mudar só uma cidade, escolha a cidade no topo.',
                   style: AppText.caption,
                 ),
               ),
@@ -193,11 +204,12 @@ class _TarifasTelaState extends State<TarifasTela> {
                   _nova = null;
                 }),
               ),
-            ActionChip(
-              avatar: const Icon(Icons.add, size: 18),
-              label: Text(naCidade ? 'Nova categoria nesta cidade' : 'Nova categoria'),
-              onPressed: _novaCategoria,
-            ),
+            if (dono)
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 18),
+                label: Text(naCidade ? 'Nova categoria nesta cidade' : 'Nova categoria'),
+                onPressed: _novaCategoria,
+              ),
           ],
         ),
         const SizedBox(height: Spacing.md),
@@ -230,7 +242,7 @@ class _TarifasTelaState extends State<TarifasTela> {
                 style: AppText.body,
                 decoration: InputDecoration(
                   labelText: 'Nome da categoria (ex.: Popular, Conforto, Premium, Moto)',
-                  helperText: naCidade && _nova == null ? 'Nome, figura, texto e lugares mudam em "Todas as cidades".' : null,
+                  helperText: dono && naCidade && _nova == null ? 'Nome, figura, texto e lugares mudam em "Todas as cidades".' : null,
                 ),
                 onChanged: (v) => c.nome = v,
               ),
@@ -279,7 +291,7 @@ class _TarifasTelaState extends State<TarifasTela> {
                     style: AppText.caption.copyWith(color: AppColors.brand, fontWeight: FontWeight.w600),
                   ),
                 )
-              else if (c.codigo != 'CARRO')
+              else if (c.codigo != 'CARRO' && dono)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: c.ativa,
@@ -330,12 +342,21 @@ class _TarifasTelaState extends State<TarifasTela> {
               _Dinheiro(k: '$k-par', rotulo: 'Valor por minuto parado (após o incluso)', cents: b.paradoCents, aoMudar: (v) => b.paradoCents = v),
               _Dinheiro(k: '$k-minimo', rotulo: 'Valor mínimo por corrida', cents: b.minimoCents, aoMudar: (v) => b.minimoCents = v),
               _Dinheiro(k: '$k-multa', rotulo: 'Multa de cancelamento', cents: b.multaCents, aoMudar: (v) => b.multaCents = v),
-              _Numero(
-                k: '$k-com',
-                rotulo: 'Comissão retida pela Central (%)',
-                valor: b.comissao.toString().replaceAll('.', ','),
-                aoMudar: (v) => b.comissao = v,
-              ),
+              if (dono)
+                _Numero(
+                  k: '$k-com',
+                  rotulo: 'Comissão retida pela Central (%)',
+                  valor: b.comissao.toString().replaceAll('.', ','),
+                  aoMudar: (v) => b.comissao = v,
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(top: Spacing.sm),
+                  child: Text(
+                    'Comissão da Central: ${b.comissao.toString().replaceAll('.', ',').replaceAll(RegExp(r',0$'), '')}% (só a matriz muda).',
+                    style: AppText.caption.copyWith(color: AppColors.textMuted),
+                  ),
+                ),
               const SizedBox(height: Spacing.md),
               Text(
                 'As duas bandeiras são salvas juntas e precisam cobrir as 24 horas: a diurna termina quando a noturna começa.',
@@ -349,7 +370,7 @@ class _TarifasTelaState extends State<TarifasTela> {
                     ? 'Salvando...'
                     : (_nova != null ? 'Criar categoria' : (naCidade ? 'Salvar ${c.nome} nesta cidade' : 'Salvar ${c.nome}'))),
               ),
-              if (naCidade && c.daCidade)
+              if (dono && naCidade && c.daCidade)
                 TextButton(
                   onPressed: _salvando ? null : _voltarAoPadrao,
                   child: const Text('Voltar ao padrão nesta cidade'),
@@ -360,8 +381,10 @@ class _TarifasTelaState extends State<TarifasTela> {
           ),
           ),
         ),
-        const SizedBox(height: Spacing.lg),
-        _Multiplicador(t: t, api: _api, aoSalvar: (novo) => setState(() => _t = novo)),
+        if (dono) ...[
+          const SizedBox(height: Spacing.lg),
+          _Multiplicador(t: t, api: _api, aoSalvar: (novo) => setState(() => _t = novo)),
+        ],
         const SizedBox(height: Spacing.xl),
       ],
     );

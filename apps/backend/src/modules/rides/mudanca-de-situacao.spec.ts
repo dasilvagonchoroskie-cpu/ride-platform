@@ -8,6 +8,7 @@ function montar(status: string) {
       updateMany: jest.fn(async () => ({ count: 0 })),
     },
     rideOffer: { updateMany: jest.fn() },
+    auditLog: { findFirst: jest.fn(async () => null) },
     driverLocation: { updateMany: jest.fn() },
     rideStatusHistory: { create: jest.fn() },
     withTransaction: jest.fn(),

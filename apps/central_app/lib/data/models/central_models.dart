@@ -46,6 +46,7 @@ class AdminUser {
     this.trocarSenha = false,
     this.doisFatores = false,
     this.refazerDoisFatores = false,
+    this.duasEtapasObrigatorias = false,
   });
 
   final String id;
@@ -63,6 +64,9 @@ class AdminUser {
   /// Central, liga o Google Authenticator de novo (celular novo).
   final bool refazerDoisFatores;
 
+  /// Operador de cidade: a verificacao em duas etapas e obrigatoria.
+  final bool duasEtapasObrigatorias;
+
   String get initials {
     final parts = name.split(' ').where((p) => p.isNotEmpty).take(2);
     return parts.map((p) => p[0].toUpperCase()).join();
@@ -76,6 +80,7 @@ class AdminUser {
         'trocarSenha': trocarSenha,
         'doisFatores': doisFatores,
         'refazerDoisFatores': refazerDoisFatores,
+        'duasEtapasObrigatorias': duasEtapasObrigatorias,
       };
 
   factory AdminUser.fromJson(Map<String, dynamic> json) => AdminUser(
@@ -86,6 +91,7 @@ class AdminUser {
         trocarSenha: json['trocarSenha'] == true,
         doisFatores: json['doisFatores'] == true,
         refazerDoisFatores: json['refazerDoisFatores'] == true,
+        duasEtapasObrigatorias: json['duasEtapasObrigatorias'] == true,
       );
 }
 

@@ -36,6 +36,7 @@ class Indicadores {
     this.exclusoes = 0,
     this.ultimaExclusao,
     this.categoriasPedidas = 0,
+    this.ultimaMudancaDeFilial,
   });
 
   final int ativas;
@@ -80,6 +81,9 @@ class Indicadores {
   /// Categorias de carro pedidas pelos motoristas (29/10/2026).
   final int categoriasPedidas;
 
+  /// Ultima mudanca feita por uma filial (so a matriz recebe).
+  final AvisoDaFilial? ultimaMudancaDeFilial;
+
   /// Tudo o que espera a Central aprovar.
   int get aprovacoes => pendentes + paraConferir + alteracoes + saques + exclusoes + categoriasPedidas;
 
@@ -111,9 +115,94 @@ class Indicadores {
         ultimoSaque: j['latestPayout'] is Map<String, dynamic> ? AprovacaoResumo.fromJson(j['latestPayout'] as Map<String, dynamic>) : null,
         exclusoes: _int(j['accountDeletionsPending']),
         categoriasPedidas: _int(j['categoryRequestsPending']),
+        ultimaMudancaDeFilial: j['latestBranchChange'] is Map<String, dynamic>
+            ? AvisoDaFilial.fromJson(j['latestBranchChange'] as Map<String, dynamic>)
+            : null,
         ultimaExclusao: j['latestAccountDeletion'] is Map<String, dynamic>
             ? AprovacaoResumo.fromJson(j['latestAccountDeletion'] as Map<String, dynamic>)
             : null,
+      );
+}
+
+/// O que a matriz deixa a filial mudar na cidade dela (Evandro, 27/11/2026).
+/// Filial nova: tudo desligado. O servidor confere cada pedido.
+class PermissoesDaFilial {
+  const PermissoesDaFilial({this.precos = false, this.distancia = false, this.codigoEmbarque = false});
+
+  final bool precos;
+  final bool distancia;
+  final bool codigoEmbarque;
+
+  bool get alguma => precos || distancia || codigoEmbarque;
+
+  PermissoesDaFilial com({bool? precos, bool? distancia, bool? codigoEmbarque}) => PermissoesDaFilial(
+        precos: precos ?? this.precos,
+        distancia: distancia ?? this.distancia,
+        codigoEmbarque: codigoEmbarque ?? this.codigoEmbarque,
+      );
+
+  Map<String, dynamic> toJson() => {'precos': precos, 'distancia': distancia, 'codigoEmbarque': codigoEmbarque};
+
+  /// So `true` liga (servidor antigo, sem o campo: tudo desligado).
+  factory PermissoesDaFilial.fromJson(Object? j) => j is Map
+      ? PermissoesDaFilial(
+          precos: j['precos'] == true,
+          distancia: j['distancia'] == true,
+          codigoEmbarque: j['codigoEmbarque'] == true,
+        )
+      : const PermissoesDaFilial();
+}
+
+/// Aviso para a matriz: a ultima mudanca feita por uma filial.
+class AvisoDaFilial {
+  const AvisoDaFilial({required this.id, required this.quem, required this.cidade, required this.titulo, required this.linhas});
+
+  final String id;
+  final String quem;
+  final String cidade;
+  final String titulo;
+  final List<String> linhas;
+
+  factory AvisoDaFilial.fromJson(Map<String, dynamic> j) => AvisoDaFilial(
+        id: _txt(j['id']),
+        quem: _txt(j['name']),
+        cidade: _txt(j['cityName']),
+        titulo: _txt(j['title']),
+        linhas: [for (final l in (j['lines'] as List? ?? const [])) '$l'],
+      );
+}
+
+/// Uma linha do historico: quem mudou o que, e se da para voltar.
+class MudancaDeFilial {
+  const MudancaDeFilial({
+    required this.id,
+    required this.quando,
+    required this.quem,
+    required this.cidade,
+    required this.porFilial,
+    required this.titulo,
+    required this.linhas,
+    required this.podeDesfazer,
+  });
+
+  final String id;
+  final DateTime? quando;
+  final String quem;
+  final String cidade;
+  final bool porFilial;
+  final String titulo;
+  final List<String> linhas;
+  final bool podeDesfazer;
+
+  factory MudancaDeFilial.fromJson(Map<String, dynamic> j) => MudancaDeFilial(
+        id: _txt(j['id']),
+        quando: _data(j['quando']),
+        quem: _txt(j['quem']),
+        cidade: _txt(j['pracaNome']),
+        porFilial: j['porFilial'] == true,
+        titulo: _txt(j['titulo']),
+        linhas: [for (final l in (j['linhas'] as List? ?? const [])) '$l'],
+        podeDesfazer: j['podeDesfazer'] == true,
       );
 }
 
@@ -1993,6 +2082,20 @@ class PainelApi {
   Future<void> mudarPracaDoMotorista(String driverId, String praca) =>
       _c.request('PATCH', '/admin/drivers/$driverId/praca', body: {'praca': praca});
 
+  /// Matriz liga ou desliga o que a filial daquela cidade pode mudar.
+  Future<PermissoesDaFilial> definirPermissoes(String praca, PermissoesDaFilial p) async {
+    final r = await _c.request('PUT', '/admin/pracas/$praca/permissoes', body: p.toJson()) as Map<String, dynamic>;
+    return PermissoesDaFilial.fromJson(r['permissoes']);
+  }
+
+  Future<List<MudancaDeFilial>> historicoDasFiliais() async =>
+      [for (final j in _lista(await _c.request('GET', '/admin/historico-das-filiais'))) MudancaDeFilial.fromJson(j)];
+
+  Future<List<MudancaDeFilial>> desfazerMudanca(String id) async => [
+        for (final j in _lista(await _c.request('POST', '/admin/historico-das-filiais/$id/desfazer', body: const <String, dynamic>{})))
+          MudancaDeFilial.fromJson(j),
+      ];
+
   Future<List<ContaDaEquipe>> equipe() async =>
       [for (final j in _lista(await _c.request('GET', '/admin/equipe'))) ContaDaEquipe.fromJson(j)];
 
@@ -2056,7 +2159,11 @@ class Praca {
     this.fonteBusca = 'tomtom',
     this.exigirCodigoEmbarque = true,
     this.distanciaMaximaKm = 10,
+    this.permissoes = const PermissoesDaFilial(),
   });
+
+  /// O que a filial desta cidade pode mudar (so a matriz altera).
+  final PermissoesDaFilial permissoes;
 
   /// Ate que distancia (km, em linha reta) o motorista e chamado.
   final double distanciaMaximaKm;
@@ -2088,6 +2195,7 @@ class Praca {
         fonteBusca: j['fonteBusca'] == 'google' ? 'google' : 'tomtom',
         exigirCodigoEmbarque: j['exigirCodigoEmbarque'] != false,
         distanciaMaximaKm: _num(j['distanciaMaximaKm']) ?? 10,
+        permissoes: PermissoesDaFilial.fromJson(j['permissoes']),
       );
 }
 
@@ -2121,7 +2229,11 @@ class ContaDaEquipe {
     required this.praca,
     required this.pracaNome,
     required this.ultimoAcesso,
+    this.duasEtapas,
   });
+
+  /// Verificacao em duas etapas ligada (null = servidor antigo, nao informa).
+  final bool? duasEtapas;
 
   final String id;
   final String nome;
@@ -2143,6 +2255,7 @@ class ContaDaEquipe {
         praca: j['praca'] as String?,
         pracaNome: j['pracaNome'] as String?,
         ultimoAcesso: _data(j['lastLoginAt']),
+        duasEtapas: j['duasEtapas'] is bool ? j['duasEtapas'] as bool : null,
       );
 }
 

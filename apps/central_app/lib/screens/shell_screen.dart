@@ -20,6 +20,7 @@ import '../painel/pedidos_exclusao.dart';
 import '../painel/despacho.dart';
 import '../painel/comercios.dart';
 import '../painel/entregas.dart';
+import '../painel/filiais.dart';
 import '../painel/financeiro.dart';
 import '../painel/frota.dart';
 import '../painel/motoristas.dart';
@@ -58,7 +59,8 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
 
   /// Abas da Central. As marcadas [soDono] somem para o operador de uma
   /// cidade (Evandro, 08/10/2026: a sobrinha em Teutonia cuida da operacao
-  /// e das recargas; tarifas, cupons, comissao, cidades e limpeza so ele).
+  /// e das recargas; cupons, comissao, cidades e limpeza so ele). Tarifas e
+  /// "Minha cidade" aparecem para o operador so com a chave da matriz.
   static const _todas = <_Aba>[
     _Aba('mapa', 'Visão Geral', Icons.map_outlined),
     // Evandro (11/10/2026), no modelo da Central do Motocas: motoristas por
@@ -82,11 +84,23 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
     _Aba('clube', 'Clube de Vantagens', Icons.card_membership_outlined),
     _Aba('carteiras', 'Carteiras / Recargas', Icons.account_balance_wallet_outlined),
     _Aba('cidades', 'Cidades e equipe', Icons.location_city_outlined, soDono: true),
+    _Aba('minhacidade', 'Minha cidade', Icons.tune),
     _Aba('limpeza', 'Limpeza de dados', Icons.cleaning_services_outlined, soDono: true),
     _Aba('config', 'Configurações', Icons.settings_outlined, soDono: true),
   ];
 
-  List<_Aba> _abas(PainelState p) => [for (final a in _todas) if (!a.soDono || p.dono) a];
+  List<_Aba> _abas(PainelState p) {
+    final pode = p.filialPode;
+    return [
+      for (final a in _todas)
+        if (switch (a.id) {
+          'tarifas' => p.dono || pode.precos,
+          'minhacidade' => !p.dono && (pode.distancia || pode.codigoEmbarque),
+          _ => !a.soDono || p.dono,
+        })
+          a,
+    ];
+  }
 
   @override
   void initState() {
@@ -96,6 +110,8 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
     _painel.addListener(_motoristaNovo);
     _painel.addListener(_fotoNova);
     _painel.addListener(_aprovacaoNova);
+    _painel.addListener(_filialMudou);
+    _painel.addListener(_contaMudou);
     _painel.iniciar();
     // Alarme do SOS e cadastro novo tambem com a Central minimizada.
     WidgetsBinding.instance.addObserver(this);
@@ -114,6 +130,8 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
     _painel.removeListener(_motoristaNovo);
     _painel.removeListener(_fotoNova);
     _painel.removeListener(_aprovacaoNova);
+    _painel.removeListener(_filialMudou);
+    _painel.removeListener(_contaMudou);
     _painel.parar();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -289,6 +307,51 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
     _aprovacaoNova();
   }
 
+  /// Uma filial mudou preco ou ajuste: avisa a matriz (depois do SOS e das
+  /// aprovacoes, uma janela de cada vez).
+  String? _avisoFilialAberto;
+
+  void _filialMudou() {
+    final novo = _painel.filialNova;
+    if (novo == null || _avisoFilialAberto != null) return;
+    if (_avisoPendenteAberto != null || _avisoFotoAberto != null || _avisoAprovacaoAberto != null) return;
+    if (_painel.alertasNovos.isNotEmpty || _painel.pendenteNovo != null || _painel.fotoNova != null) return;
+    if (_painel.alteracaoNova != null || _painel.saqueNovo != null || _painel.exclusaoNova != null) return;
+    _avisoFilialAberto = novo.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _abrirAvisoFilial(novo);
+    });
+  }
+
+  Future<void> _abrirAvisoFilial(AvisoDaFilial novo) async {
+    final ver = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.location_city, color: AppColors.warning, size: 36),
+        title: Text('A filial de ${novo.cidade} mudou algo'),
+        content: Text('${novo.quem}\n${novo.titulo}\n${novo.linhas.join('\n')}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Depois')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Ver histórico')),
+        ],
+      ),
+    );
+    _avisoFilialAberto = null;
+    await _painel.marcarFilialVista();
+    if (ver != true || !mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HistoricoDasFiliaisTela(api: _painel.api)));
+  }
+
+  /// O servidor passou a pedir senha nova ou as duas etapas com a Central
+  /// aberta: confere a conta, e a tela certa aparece sozinha.
+  void _contaMudou() {
+    if (!_painel.contaPrecisaDeAtencao) return;
+    _painel.contaPrecisaDeAtencao = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<CentralState>().conferirConta();
+    });
+  }
+
   /// O que esta esperando a Central, para a faixa e o menu de aprovacoes.
   List<(String, int, IconData, VoidCallback)> _aprovacoes(PainelState p) {
     final i = p.indicadores;
@@ -414,6 +477,8 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
         return const ComerciosTela();
       case 'cidades':
         return const CidadesEquipeTela();
+      case 'minhacidade':
+        return const MinhaCidadeTela();
       case 'limpeza':
         return const LimpezaTela();
       default:

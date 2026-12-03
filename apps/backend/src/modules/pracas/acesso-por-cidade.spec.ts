@@ -45,7 +45,7 @@ describe('Encerrar alerta de SOS', () => {
   function montar(alerta: { latitude: number | null; longitude: number | null }) {
     const central = { resolverSos: jest.fn(async () => ({ ok: true })) };
     const prisma = { safetyEvent: { findUnique: jest.fn(async () => alerta) } };
-    const c = new AdminCentralController(central as never, cidades(), prisma as never, {} as never);
+    const c = new AdminCentralController(central as never, cidades(), prisma as never, {} as never, {} as never);
     return { c, central };
   }
 

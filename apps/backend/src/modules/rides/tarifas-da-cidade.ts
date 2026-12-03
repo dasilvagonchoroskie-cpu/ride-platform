@@ -35,6 +35,11 @@ export interface AjusteDaCidade {
   multiplicador?: number;
   diurna?: ValoresDaBandeira;
   noturna?: ValoresDaBandeira;
+  /**
+   * Preco mudado pela filial: a comissao continua a do padrao (matriz), mesmo
+   * que os valores da cidade guardem um numero antigo.
+   */
+  comissaoDoPadrao?: boolean;
   em?: string;
 }
 
@@ -81,6 +86,7 @@ export function lerAjustesDe(valor: unknown): AjustesPorCidade {
         ...(Number.isFinite(m) && m >= 0.5 && m <= 5 ? { multiplicador: Math.round(m * 100) / 100 } : {}),
         ...(lerValores(o.diurna) ? { diurna: lerValores(o.diurna) } : {}),
         ...(lerValores(o.noturna) ? { noturna: lerValores(o.noturna) } : {}),
+        ...(o.comissaoDoPadrao === true ? { comissaoDoPadrao: true } : {}),
         ...(typeof o.em === 'string' ? { em: o.em } : {}),
       };
       (saida[praca] ??= {})[codigo.toUpperCase()] = ajuste;
@@ -118,7 +124,7 @@ export function ajusteDe(ajustes: AjustesPorCidade, praca: string | null | undef
 export function aplicarAjuste(t: FareConfig, ajuste: AjusteDaCidade | undefined): FareConfig {
   const v = t.flag === FareFlag.NOTURNA ? ajuste?.noturna : ajuste?.diurna;
   if (!v) return t;
-  return { ...t, ...v, commissionPercent: new Prisma.Decimal(v.commissionPercent) };
+  return { ...t, ...v, commissionPercent: ajuste?.comissaoDoPadrao ? t.commissionPercent : new Prisma.Decimal(v.commissionPercent) };
 }
 
 /** Categorias como valem nesta cidade (ligada e multiplicador). */

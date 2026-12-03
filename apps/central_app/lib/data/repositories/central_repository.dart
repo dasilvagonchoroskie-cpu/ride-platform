@@ -163,6 +163,7 @@ class CentralRepository {
       trocarSenha: u['trocarSenha'] == true,
       doisFatores: u['doisFatores'] == true,
       refazerDoisFatores: u['refazerDoisFatores'] == true,
+      duasEtapasObrigatorias: u['duasEtapasObrigatorias'] == true,
     );
   }
 

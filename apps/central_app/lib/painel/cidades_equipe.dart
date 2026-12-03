@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/theme/central_theme.dart';
 import '../data/painel.dart';
 import 'comuns.dart';
+import 'filiais.dart';
 import 'painel_state.dart';
 import '../core/mapa/busca.dart';
 
@@ -55,6 +56,19 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
     await context.read<PainelState>().carregarEu();
   }
 
+  Future<void> _chavesDaFilial(Praca c) async {
+    await showDialog<void>(context: context, barrierDismissible: false, builder: (_) => ChavesDaFilialDialog(api: _api, cidade: c));
+    // Rele do servidor: mostra o que ficou valendo de verdade.
+    if (mounted) await _carregar();
+  }
+
+  Future<void> _historico() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HistoricoDasFiliaisTela(api: _api)));
+    if (!mounted) return;
+    await _carregar();
+    if (mounted) await context.read<PainelState>().carregarEu();
+  }
+
   Future<void> _novaCidade() async {
     final dados = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => _NovaCidade(api: _api));
     if (dados == null || !mounted) return;
@@ -88,7 +102,12 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
     if (ok) await _carregar();
   }
 
+  /// Uma acao por vez: toque repetido nao manda o pedido duas vezes.
+  bool _mexendoNaEquipe = false;
+
   Future<void> _acaoOperador(ContaDaEquipe c, String acao) async {
+    if (_mexendoNaEquipe) return;
+    _mexendoNaEquipe = true;
     try {
       List<ContaDaEquipe>? nova;
       switch (acao) {
@@ -116,6 +135,15 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
           );
           if (cidade == null || !mounted) return;
           nova = await _api.mudarOperador(c.id, {'praca': cidade});
+        case 'duasEtapas':
+          final sim = await confirmar(
+            context,
+            'Zerar as duas etapas de ${c.nome}?',
+            'Use quando a pessoa perdeu o celular do autenticador. Ela sai da Central na hora e liga de novo no próximo acesso.',
+            sim: 'Zerar',
+          );
+          if (!sim || !mounted) return;
+          nova = await _api.mudarOperador(c.id, {'zerarDuasEtapas': true});
         case 'apagar':
           final sim = await confirmar(context, 'Apagar a conta de ${c.nome}?', 'A pessoa não entra mais na Central. Os registros do que ela fez ficam.');
           if (!sim || !mounted) return;
@@ -123,9 +151,13 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
       }
       if (!mounted) return;
       setState(() => _equipe = nova ?? _equipe);
-      avisar(context, 'Pronto.');
+      final desligou = acao == 'cidade' || acao == 'apagar' || (acao == 'bloquear' && c.ativo);
+      avisar(context, desligou ? 'Pronto. O que a filial podia mudar foi desligado.' : 'Pronto.');
+      if (desligou) await _carregar();
     } catch (e) {
       if (mounted) avisar(context, mensagemDe(e), erro: true);
+    } finally {
+      _mexendoNaEquipe = false;
     }
   }
 
@@ -157,20 +189,37 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
           for (final c in cidades)
             Card(
               color: AppColors.surface,
-              child: ListTile(
-                leading: Icon(Icons.location_city, color: c.ativa ? AppColors.primary : AppColors.textMuted),
-                title: Text(c.rotulo, style: AppText.bodyStrong),
-                subtitle: Text(
-                  '${c.ativa ? 'Atendendo' : 'Desligada'} · raio de ${c.raioKm.round()} km'
-                  '${c.whatsapp == null ? '' : ' · WhatsApp ${telefoneBonito(c.whatsapp)}'}'
-                  '\nCódigo de embarque: ${c.exigirCodigoEmbarque ? 'ligado' : 'desligado'}'
-                  '\nChama motoristas até ${kmEmTexto(c.distanciaMaximaKm)} km do embarque',
-                  style: AppText.caption.copyWith(color: AppColors.textMuted),
-                ),
-                trailing: const Icon(Icons.edit_outlined),
-                onTap: () => _editarCidade(c),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ListTile(
+                    leading: Icon(Icons.location_city, color: c.ativa ? AppColors.primary : AppColors.textMuted),
+                    title: Text(c.rotulo, style: AppText.bodyStrong),
+                    subtitle: Text(
+                      '${c.ativa ? 'Atendendo' : 'Desligada'} · raio de ${c.raioKm.round()} km'
+                      '${c.whatsapp == null ? '' : ' · WhatsApp ${telefoneBonito(c.whatsapp)}'}'
+                      '\nCódigo de embarque: ${c.exigirCodigoEmbarque ? 'ligado' : 'desligado'}'
+                      '\nChama motoristas até ${kmEmTexto(c.distanciaMaximaKm)} km do embarque'
+                      '\nA filial pode mudar: ${oQueEstaLiberado(c.permissoes)}',
+                      style: AppText.caption.copyWith(color: AppColors.textMuted),
+                    ),
+                    trailing: const Icon(Icons.edit_outlined),
+                    onTap: () => _editarCidade(c),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      key: ValueKey('chaves-${c.id}'),
+                      onPressed: () => _chavesDaFilial(c),
+                      icon: const Icon(Icons.key_outlined),
+                      label: const Text('O que a filial pode mudar'),
+                    ),
+                  ),
+                ],
               ),
             ),
+          const SizedBox(height: Spacing.sm),
+          OutlinedButton.icon(onPressed: _historico, icon: const Icon(Icons.history), label: const Text('Histórico de mudanças')),
           const SizedBox(height: Spacing.lg),
           Row(
             children: [
@@ -181,7 +230,9 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
           const SizedBox(height: Spacing.xs),
           Text(
             'O operador aprova motoristas, despacha corridas, atende SOS, faz recargas e tira relatórios da cidade dele. '
-            'Tarifas, cupons, comissão, cidades e limpeza só você muda.',
+            'Preços, distância de chamada e código de embarque ele só muda se você liberar na cidade. '
+            'Comissão, cupons, abrir cidades e limpeza só você. '
+            'No primeiro acesso ele precisa ligar a verificação em duas etapas.',
             style: AppText.caption.copyWith(color: AppColors.textMuted),
           ),
           const SizedBox(height: Spacing.sm),
@@ -192,7 +243,8 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
                 leading: Icon(c.dono ? Icons.verified_user : Icons.support_agent, color: c.ativo ? AppColors.primary : AppColors.danger),
                 title: Text(c.nome, style: AppText.bodyStrong),
                 subtitle: Text(
-                  '${c.dono ? 'Dono · todas as cidades' : 'Operador · ${c.pracaNome ?? c.praca ?? ''}'}${c.ativo ? '' : ' · BLOQUEADO'}\n${c.email}',
+                  '${c.dono ? 'Dono · todas as cidades' : 'Operador · ${c.pracaNome ?? c.praca ?? ''}'}${c.ativo ? '' : ' · BLOQUEADO'}\n${c.email}'
+                  '${c.duasEtapas == null ? '' : '\nDuas etapas: ${c.duasEtapas! ? 'ligada' : c.dono ? 'desligada (recomendado ligar em Configurações)' : 'ainda não ligou'}'}',
                   style: AppText.caption.copyWith(color: AppColors.textMuted),
                 ),
                 isThreeLine: true,
@@ -205,6 +257,7 @@ class _CidadesEquipeTelaState extends State<CidadesEquipeTela> {
                           const PopupMenuItem(value: 'senha', child: Text('Trocar a senha')),
                           const PopupMenuItem(value: 'cidade', child: Text('Mudar a cidade')),
                           PopupMenuItem(value: 'bloquear', child: Text(c.ativo ? 'Bloquear' : 'Liberar')),
+                          if (c.duasEtapas == true) const PopupMenuItem(value: 'duasEtapas', child: Text('Zerar as duas etapas')),
                           const PopupMenuItem(value: 'apagar', child: Text('Apagar a conta')),
                         ],
                       ),
@@ -590,8 +643,8 @@ class _NovoOperadorState extends State<_NovoOperador> {
   }
 }
 
-/// Liga ou desliga o codigo de embarque da cidade (so o dono muda; o
-/// servidor confere).
+/// Liga ou desliga o codigo de embarque da cidade (o dono, ou o operador
+/// com a chave liberada pela matriz; o servidor confere).
 class ChaveDoCodigoDeEmbarque extends StatelessWidget {
   const ChaveDoCodigoDeEmbarque({super.key, required this.ligado, required this.aoMudar});
 

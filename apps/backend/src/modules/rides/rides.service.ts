@@ -14,6 +14,9 @@ import { situacaoDasFotos } from '../drivers/prazo-das-fotos';
 import { cuponsDisponiveis, descontoDoCupom, validarCupom } from './cupons';
 import { categoriasQueAtendem, ehMoto } from './categorias';
 import { distanciaDoTaximetro, lerCobranca, paradasQueValem } from './cobranca';
+import type { ModoCobranca } from './cobranca';
+import { guardarTarifaDoPedido, lerTarifaDoPedido } from './tarifa-do-pedido';
+import type { FareConfig } from '@prisma/client';
 import { CHAVE_VEICULOS, lerMapaDeCarros } from '../vehicles/vehicles.situacao';
 import { avisarOfertaNova, esperarOferta } from './ofertas-ao-vivo';
 import { HistoricoDeDestinos } from './destinos';
@@ -477,7 +480,9 @@ export class RidesService {
       (await this.medirViagem(input.pickup, paradas, destino));
     const pedidoEm = new Date();
     // A bandeira e a do horario da viagem: agendada para as 23h paga noturna.
+    let combinada: FareConfig | null = null;
     const orcamento = await this.fare.calcular({
+      aoEscolherTabela: (linha) => (combinada = linha),
       distanceMeters: rota.distanceMeters,
       durationSeconds: rota.durationSeconds,
       quando: agendadaPara ?? pedidoEm,
@@ -522,6 +527,7 @@ export class RidesService {
           paymentMethodType: input.paymentMethodType,
         },
       });
+      if (combinada) await guardarTarifaDoPedido(tx, criada.id, combinada, await lerCobranca(this.prisma));
       if (entrega && daEntrega) await this.entregas.criar(tx, criada.id, entrega, daEntrega.veiculos);
       if (opcoes.aoCriar) await opcoes.aoCriar(tx, criada.id);
       if (paradas.length > 0) {
@@ -1099,8 +1105,8 @@ export class RidesService {
    * espera no embarque pelo relogio do SERVIDOR (do "cheguei" ao "iniciar").
    * FECHADO: o estimado no pedido, sem espera.
    */
-  private async medicaoFinal(corrida: Ride, input: FinishRideInput) {
-    const modo = corrida.dropoffPlaceId === SEM_DESTINO ? 'TAXIMETRO' : await lerCobranca(this.prisma);
+  private async medicaoFinal(corrida: Ride, input: FinishRideInput, combinado?: ModoCobranca) {
+    const modo = corrida.dropoffPlaceId === SEM_DESTINO ? 'TAXIMETRO' : (combinado ?? (await lerCobranca(this.prisma)));
     if (modo === 'FECHADO') {
       return { modo, distanceMeters: corrida.distanceMeters, durationSeconds: corrida.durationSeconds, waitingSeconds: 0, paradasSeconds: 0 };
     }
@@ -1142,9 +1148,10 @@ export class RidesService {
    * do passageiro). Mesma conta do fim da corrida.
    */
   private async taximetroAoVivo(corrida: Ride) {
-    const modo = corrida.dropoffPlaceId === SEM_DESTINO ? 'TAXIMETRO' : await lerCobranca(this.prisma);
+    const guardada = await lerTarifaDoPedido(this.prisma, corrida.id);
+    const modo = corrida.dropoffPlaceId === SEM_DESTINO ? 'TAXIMETRO' : (guardada?.cobranca ?? (await lerCobranca(this.prisma)));
     const embarque = { latitude: corrida.pickupLat, longitude: corrida.pickupLng };
-    const tabela = await this.fare.tabelaDaCorrida(corrida.category, corrida.fareFlag, embarque);
+    const tabela = guardada?.linha ?? (await this.fare.tabelaDaCorrida(corrida.category, corrida.fareFlag, embarque));
     const tarifa = tabela
       ? {
           baseFareCents: tabela.baseFareCents,
@@ -1181,6 +1188,7 @@ export class RidesService {
         category: corrida.category,
         multiplier: Number(corrida.multiplier),
         pickup: embarque,
+        tabela: guardada?.linha,
       });
       taximetro = {
         distanceMeters,
@@ -1223,7 +1231,8 @@ export class RidesService {
       await this.entregas.conferirAoEntregar(rideId, input.codigoEntrega);
     }
 
-    const medida = await this.medicaoFinal(corrida, input);
+    const guardada = await lerTarifaDoPedido(this.prisma, rideId);
+    const medida = await this.medicaoFinal(corrida, input, guardada?.cobranca);
     const distancia = medida.distanceMeters;
     const duracao = medida.durationSeconds;
     this.taximetros.delete(rideId);
@@ -1231,6 +1240,7 @@ export class RidesService {
     // A bandeira e a do PEDIDO, nao a do instante em que terminou: quem
     // chamou as 21h55 nao paga noturna por ter descido as 22h05.
     const orcamento = await this.fare.calcular({
+      tabela: guardada?.linha,
       distanceMeters: distancia,
       durationSeconds: duracao,
       waitingSeconds: medida.waitingSeconds,
@@ -1375,7 +1385,9 @@ export class RidesService {
     // uma corrida que ninguem aceitou.
     let multaCents = 0;
     if (ehPassageiro && corrida.driverId) {
-      multaCents = await this.fare.taxaDeCancelamento(new Date(), corrida.category, { latitude: corrida.pickupLat, longitude: corrida.pickupLng });
+      multaCents =
+        (await lerTarifaDoPedido(this.prisma, rideId))?.linha.cancellationFeeCents ??
+        (await this.fare.taxaDeCancelamento(new Date(), corrida.category, { latitude: corrida.pickupLat, longitude: corrida.pickupLng }));
     }
 
     // Enquanto procura, a corrida alterna entre "pedida" e "procurando".

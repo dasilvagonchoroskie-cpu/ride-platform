@@ -117,7 +117,11 @@ describe('R2/R3: operador de cidade nao troca telefone nem e-mail', () => {
 
 describe('R5: depois do procedimento excepcional, a Central so volta com as duas etapas', () => {
   function guarda(refazer: boolean) {
-    const pracas = { refazerDoisFatores: jest.fn(async () => refazer), senhaProvisoria: jest.fn(async () => false) };
+    const pracas = {
+      refazerDoisFatores: jest.fn(async () => refazer),
+      senhaProvisoria: jest.fn(async () => false),
+      faltaDoisFatores: jest.fn(async () => false),
+    };
     return new SenhaProvisoriaGuard(pracas as never);
   }
   const pedidoPara = (url: string) =>

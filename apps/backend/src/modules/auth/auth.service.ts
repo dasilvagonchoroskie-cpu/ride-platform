@@ -101,6 +101,7 @@ export interface AuthResult extends IssuedTokens {
     doisFatores: boolean;
     /** R5: conta da Central recuperada pelo procedimento excepcional (ligar as duas etapas de novo). */
     refazerDoisFatores: boolean;
+    duasEtapasObrigatorias: boolean;
   };
   isNewUser: boolean;
 }
@@ -524,7 +525,11 @@ export class AuthService {
       trocarSenha: user.role === UserRole.ADMIN && metaDe(user).senhaProvisoria === true,
       /** Central: verificacao em duas etapas ligada. */
       doisFatores: user.role === UserRole.ADMIN && doisFatoresLigado(user.metadata),
-      refazerDoisFatores: user.role === UserRole.ADMIN && metaDe(user).refazerDoisFatores === true,
+      refazerDoisFatores:
+        user.role === UserRole.ADMIN &&
+        (metaDe(user).refazerDoisFatores === true || (!!metaDe(user).praca && !doisFatoresLigado(user.metadata))),
+      /** Operador de cidade: a verificacao em duas etapas e obrigatoria. */
+      duasEtapasObrigatorias: user.role === UserRole.ADMIN && !!metaDe(user).praca,
     };
   }
 
