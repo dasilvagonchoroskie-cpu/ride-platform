@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -42,44 +44,108 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
   /// e nao "Local de embarque (GPS)".
   String? _embarque;
 
+  /// Termina quando a busca do endereco acabou (achando ou nao).
+  final Completer<void> _buscaDoEmbarque = Completer<void>();
+
+  /// Pergunta ao servidor se a corrida entrou, enquanto o pedido nao responde.
+  Timer? _conferencia;
+  bool _conferindo = false;
+
+  /// O pedido falhou e o servidor ainda nao disse se a corrida entrou.
+  bool _incerto = false;
+
+  /// A corrida entrou: a tela esta saindo.
+  bool _fechando = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final ponto = context.read<AppState>().coords;
-      final lugar = await context.read<RideState>().addressOf(ponto);
-      if (mounted && lugar != null) setState(() => _embarque = lugar.fullAddress);
+      try {
+        if (!mounted) return;
+        final ponto = context.read<AppState>().coords;
+        final lugar = await context.read<RideState>().addressOf(ponto);
+        if (mounted && lugar != null) setState(() => _embarque = lugar.fullAddress);
+      } finally {
+        _buscaDoEmbarque.complete();
+      }
     });
   }
 
+  @override
+  void dispose() {
+    _conferencia?.cancel();
+    super.dispose();
+  }
+
+  /// Com a corrida aberta, nenhuma confirmacao pode continuar na tela (nem
+  /// as que ficaram por baixo desta).
+  void _voltarAoInicio() {
+    if (_fechando) return;
+    _fechando = true;
+    _conferencia?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Devolve o botao: a corrida nao entrou e da para tentar de novo.
+  void _liberar() {
+    _conferencia?.cancel();
+    _incerto = false;
+    if (mounted) setState(() => _submitting = false);
+  }
+
+  Future<void> _conferir() async {
+    if (_conferindo || _fechando || !mounted) return;
+    _conferindo = true;
+    final achou = await context.read<RideState>().procurarCorridaAberta();
+    _conferindo = false;
+    if (!mounted || _fechando) return;
+    if (achou == true) {
+      _voltarAoInicio();
+    } else if (achou == false && _incerto) {
+      avisar('A corrida não foi pedida. Tente de novo.');
+      _liberar();
+    }
+  }
+
   Future<void> _confirm() async {
-    if (_submitting) return;
+    if (_submitting || _fechando) return;
     setState(() => _submitting = true);
+    final corridas = context.read<RideState>();
+    final origem = context.read<AppState>().coords;
+    final agendada = corridas.agendarPara != null;
+
+    // O motorista precisa ler a rua: espera um pouco o endereco do GPS.
+    if (_embarque == null) {
+      await _buscaDoEmbarque.future.timeout(const Duration(seconds: 3), onTimeout: () {});
+      if (!mounted || _fechando) return;
+    }
+
+    // Resposta demorada: a corrida pode ja estar tocando no motorista.
+    if (!agendada) _conferencia = Timer.periodic(const Duration(seconds: 5), (_) => _conferir());
 
     final Ride pedida;
     try {
-      pedida = await context.read<RideState>().requestRide(
-            origin: context.read<AppState>().coords,
-            destination: widget.destination,
-            pickupAddress: _embarque ?? 'Local de embarque (GPS)',
-            dropoffAddress: widget.address,
-            paymentMethod: _payment.label,
-            paymentType: _payment.type,
-          );
-    } on ApiException {
-      // O motivo ja aparece na tela (aviso do servidor). Antes o botao
-      // ficava girando para sempre.
-      if (mounted) setState(() => _submitting = false);
-      return;
-    } catch (_) {
-      avisar('Sem conexão com o servidor. A corrida não foi pedida.');
-      if (mounted) setState(() => _submitting = false);
+      pedida = await corridas.requestRide(
+        origin: origem,
+        destination: widget.destination,
+        pickupAddress: _embarque ?? 'Local de embarque (GPS)',
+        dropoffAddress: widget.address,
+        paymentMethod: _payment.label,
+        paymentType: _payment.type,
+      );
+    } catch (e) {
+      await _depoisDaFalha(corridas, e, agendada: agendada);
       return;
     }
 
+    _conferencia?.cancel();
     if (!mounted) return;
-    setState(() => _submitting = false);
     if (pedida.status == RideStatus.scheduled) {
+      setState(() => _submitting = false);
       // Agendada: mostra a lista com a corrida nova em destaque.
       final q = DateTime.tryParse(pedida.agendadaPara ?? '')?.toLocal();
       if (q != null) avisar('Corrida agendada para ${horarioAgendado(q)}.');
@@ -88,7 +154,46 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
       );
       return;
     }
-    Navigator.of(context).pop();
+    _voltarAoInicio();
+  }
+
+  Future<void> _depoisDaFalha(RideState corridas, Object erro, {required bool agendada}) async {
+    final falha = erro is ApiException ? erro : null;
+    // Sem resposta: nao da para saber se o servidor recebeu o pedido.
+    final semResposta = falha == null ||
+        falha.isNetworkError ||
+        falha.code == 'INVALID_RESPONSE' ||
+        (falha.statusCode ?? 0) >= 500;
+    // Recusa 409 nao aparece sozinha na tela (as outras o ApiClient mostra).
+    final recusa = falha != null && falha.statusCode == 409 ? falha.message : null;
+
+    if (agendada) {
+      if (semResposta) {
+        avisar('Sem resposta do servidor. Confira as corridas agendadas antes de tentar de novo.');
+        unawaited(corridas.carregarAgendadas());
+      } else if (recusa != null) {
+        avisar(recusa);
+      }
+      _liberar();
+      return;
+    }
+
+    // A resposta pode ter se perdido com a corrida ja criada (ou ja havia
+    // uma aberta): pergunta ao servidor antes de dizer que nao deu.
+    final achou = await corridas.procurarCorridaAberta();
+    if (!mounted || _fechando) return;
+    if (achou == true) {
+      _voltarAoInicio();
+    } else if (!semResposta) {
+      if (recusa != null) avisar(recusa);
+      _liberar();
+    } else if (achou == false) {
+      avisar('A corrida não foi pedida. Tente de novo.');
+      _liberar();
+    } else {
+      setState(() => _incerto = true);
+      avisar('Sem conexão: não deu para saber se a corrida foi pedida. Estamos conferindo.');
+    }
   }
 
   /// Parada no caminho (ate 2): escolhe como o destino e refaz o preco.
@@ -104,6 +209,8 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
     final ride = context.watch<RideState>();
     final quote = ride.quote;
     final paradas = ride.paradas;
+    // A corrida ja existe (por qualquer caminho): sai da confirmacao.
+    if (ride.activeRide?.status.isActive ?? false) _voltarAoInicio();
 
     final center = widget.semDestino
         ? app.coords
@@ -362,10 +469,12 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                   // Botao de acao principal: preto, texto branco em negrito,
                   // largura total, na extremidade inferior com padding confortavel.
                   AppButton(
-                    label: ride.agendarPara == null ? 'Confirmar corrida' : 'Agendar corrida',
+                    label: _incerto
+                        ? 'Conferindo…'
+                        : (ride.agendarPara == null ? 'Confirmar corrida' : 'Agendar corrida'),
                     variant: AppButtonVariant.primary,
-                    loading: _submitting,
-                    enabled: quote != null,
+                    loading: _submitting && !_incerto,
+                    enabled: quote != null && !_incerto,
                     onPressed: _confirm,
                   ),
                 ],

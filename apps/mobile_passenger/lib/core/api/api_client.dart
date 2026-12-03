@@ -105,6 +105,7 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     Map<String, String>? query,
+    bool repetir = true,
   }) async {
     String? usado;
     try {
@@ -123,7 +124,9 @@ class ApiClient {
       // demonstracao, tenta mais uma vez apos uma pausa curta. Erro de
       // aplicacao (senha errada, corrida ja aceita) nao se beneficia de
       // repetir, entao so repete quando o problema foi de conexao.
-      if (!e.isNetworkError) rethrow;
+      // Quem cria coisa (pedir corrida) usa repetir: false: se so a
+      // resposta se perdeu, mandar de novo pediria duas vezes.
+      if (!e.isNetworkError || !repetir) rethrow;
       await Future<void>.delayed(const Duration(seconds: 2));
       return _enviar(method, path, body: body, query: query);
     }

@@ -120,8 +120,9 @@ class _EntregaScreenState extends State<EntregaScreen> {
     setState(() => _erro = falta);
     if (falta != null || _preco == null || _pedindo) return;
     setState(() => _pedindo = true);
+    final corridas = context.read<RideState>();
     try {
-      await context.read<RideState>().requestRide(
+      await corridas.requestRide(
             origin: _coleta!.coords,
             destination: _entrega!.coords,
             pickupAddress: _coleta!.fullAddress,
@@ -135,14 +136,22 @@ class _EntregaScreenState extends State<EntregaScreen> {
               if (_opcao != null) 'veiculo': _opcao!.veiculo,
             },
           );
-    } on ApiException catch (e) {
-      avisar(e.message);
-      if (mounted) setState(() => _pedindo = false);
-      return;
-    } catch (_) {
-      avisar('Sem conexão com o servidor. A entrega não foi pedida.');
-      if (mounted) setState(() => _pedindo = false);
-      return;
+    } catch (e) {
+      // A resposta pode ter se perdido com a entrega ja criada: pergunta ao
+      // servidor antes de dizer que nao deu (e antes de pedir de novo).
+      final achou = await corridas.procurarCorridaAberta();
+      if (achou != true) {
+        final falha = e is ApiException ? e : null;
+        if (falha != null && !falha.isNetworkError) {
+          avisar(falha.message);
+        } else if (achou == false) {
+          avisar('Sem conexão com o servidor. A entrega não foi pedida.');
+        } else {
+          avisar('Sem conexão: não deu para saber se a entrega foi pedida. Confira antes de pedir de novo.');
+        }
+        if (mounted) setState(() => _pedindo = false);
+        return;
+      }
     }
     if (!mounted) return;
     // A tela da corrida abre sozinha (procurando motorista).
