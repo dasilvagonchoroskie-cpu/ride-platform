@@ -6,6 +6,7 @@ import { BusinessException } from '../../common/errors/business.exception';
 import { comparePassword, hashPassword } from '../../common/utils/crypto.util';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { TokenService, DeviceContext, IssuedTokens } from './token.service';
+import { prepararContaDeRevisao } from './conta-de-revisao';
 import { OtpService } from './otp.service';
 import { DoisFatoresService, doisFatoresLigado } from './dois-fatores';
 import { PracasService } from '../pracas/pracas.service';
@@ -307,18 +308,29 @@ export class AuthService {
       });
     }
 
+    // Revisor da loja: cadastro (e, no app do motorista, motorista e carro) prontos.
+    let pronta = user;
+    if (deRevisao) {
+      await prepararContaDeRevisao(this.prisma, user.id, role);
+      pronta =
+        (await this.prisma.user.findUnique({
+          where: { id: user.id },
+          include: { driver: { select: { id: true, status: true, isOnline: true } } },
+        })) ?? user;
+    }
+
     // Central com as duas etapas ligadas: falta o codigo do autenticador.
     const desafio = this.segundaEtapa(user);
     if (desafio) return desafio;
 
     const issued = await this.tokens.issueTokens(
       {
-        id: user.id,
-        role: user.role,
-        name: user.name,
-        phone: user.phone,
-        email: user.email,
-        driverId: user.driver?.id ?? null,
+        id: pronta.id,
+        role: pronta.role,
+        name: pronta.name,
+        phone: pronta.phone,
+        email: pronta.email,
+        driverId: pronta.driver?.id ?? null,
       },
       params.device,
     );
@@ -326,7 +338,7 @@ export class AuthService {
     return {
       ...issued,
       isNewUser: !existing,
-      user: this.paraUsuario(user),
+      user: this.paraUsuario(pronta),
     };
   }
 

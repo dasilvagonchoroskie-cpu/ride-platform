@@ -19,8 +19,11 @@ function montar(opcoes: { lista?: Record<string, string>; metadata?: unknown; ro
     metadata: opcoes.metadata ?? null,
     driver: null,
   };
-  const update = jest.fn(async (_: { data: { metadata?: unknown } }) => conta);
-  const prisma = { user: { findFirst: jest.fn(async () => conta), update } };
+  const update = jest.fn(async (a: { data: { metadata?: unknown; name?: string } }) => {
+    if (a.data.metadata) conta.metadata = a.data.metadata;
+    return conta;
+  });
+  const prisma = { user: { findFirst: jest.fn(async () => conta), findUnique: jest.fn(async () => conta), update } };
   const config = { otp: { contasRevisao: opcoes.lista ?? LISTA } };
   const otpReal = new OtpService(prisma as never, config as never, {} as never);
   const otp = {
@@ -42,7 +45,10 @@ describe('Conta de revisao da loja: separacao', () => {
   it('e-mail da lista: a conta fica marcada como teste e revisao', async () => {
     const { entrar, marcas } = montar();
     await entrar();
-    expect(marcas()).toEqual([{ teste: true, revisao: true }]);
+    expect(marcas()).toEqual([
+      { teste: true, revisao: true },
+      { teste: true, revisao: true, cadastroCompleto: true },
+    ]);
   });
 
   it('modo desligado (lista vazia): conta normal, nenhuma marca', async () => {
@@ -64,13 +70,13 @@ describe('Conta de revisao da loja: separacao', () => {
   });
 
   it('ja marcada: nao grava de novo; preserva o que ja havia', async () => {
-    const ja = montar({ metadata: { teste: true, revisao: true } });
+    const ja = montar({ metadata: { teste: true, revisao: true, cadastroCompleto: true } });
     await ja.entrar();
     expect(ja.marcas()).toEqual([]);
 
     const antiga = montar({ metadata: { praca: 'p1' } });
     await antiga.entrar();
-    expect(antiga.marcas()).toEqual([{ praca: 'p1', teste: true, revisao: true }]);
+    expect(antiga.marcas()[0]).toEqual({ praca: 'p1', teste: true, revisao: true });
   });
 
   it('a lista ignora maiusculas e espacos', () => {

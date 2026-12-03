@@ -1,4 +1,4 @@
-# Google Play — guia de publicação (atualizado em 26/11/2026)
+# Google Play — guia de publicação (atualizado em 03/12/2026)
 
 | App | Nome na loja | Pacote (não muda depois do primeiro envio) |
 |---|---|---|
@@ -29,8 +29,16 @@ Quem faz: **[E]** Evandro · **[C]** Claude.
 3. **[E+C]** Preencher a **Página da loja** (Store listing) com a seção 3.
 4. **[E]** Enviar o AAB primeiro no **Teste interno** (Internal testing).
    Aceitar a **assinatura de apps do Google Play** (Play App Signing).
-5. **[E]** Abrir o **Teste fechado** (Closed testing) com os testadores.
-6. **[E]** Depois dos 14 dias, pedir **acesso à produção**.
+5. **[E+C]** Logo depois do primeiro envio, copiar as impressões digitais
+   **SHA-1 e SHA-256** da chave de assinatura do app (no Play Console, procurar
+   **Play app signing** — "Assinatura de apps do Google Play") e cadastrar no
+   Firebase, em cada um dos dois apps Android (Add fingerprint — "Adicionar
+   impressão digital"). Sem isso, o **Entrar com Google** falha no app baixado
+   da Play ([fonte](https://developers.google.com/android/guides/client-auth)).
+   Se um dia o mapa do Google for ligado, a restrição da chave também precisa
+   desse SHA-1.
+6. **[E]** Abrir o **Teste fechado** (Closed testing) com os testadores.
+7. **[E]** Depois dos 14 dias, pedir **acesso à produção**.
 
 ## 3. Página da loja
 
@@ -101,12 +109,38 @@ antes.
 
 ## 5. Contas para o Google testar
 
-O código está pronto e **desligado por padrão** (variável `OTP_CONTAS_REVISAO`
-no servidor, formato `e-mail=código,e-mail=código`). Vale só para os e-mails
-da lista, só para passageiro e motorista, nunca para a Central. Falta criar as
-duas contas (passageiro e motorista aprovado, com veículo), gravar a variável
-no servidor e copiar e-mail e código para o formulário. O valor nunca vai para
-o repositório. **[C com o OK do E]**
+**Desligado por padrão** (variável `OTP_CONTAS_REVISAO` no servidor, formato
+`e-mail=código,e-mail=código`). O valor nunca vai para o repositório.
+
+Quando ligado, para cada e-mail da lista (só passageiro e motorista, nunca a
+Central):
+
+- entra com o código fixo, sem receber e-mail;
+- **passageiro:** pula o cadastro (não pede CPF);
+- **motorista:** já entra aprovado, com um carro de teste (categoria Carro) e
+  saldo de mentira;
+- é conta de **teste**: só se mistura com outra conta de teste, nunca chama nem
+  recebe gente de verdade; a corrida do revisor acha o motorista de teste em
+  qualquer distância e não entra nos números da Central;
+- se o revisor excluir a conta, a próxima entrada monta tudo de novo.
+
+Passos: **[E]** ter dois e-mails (um do passageiro e outro do motorista) →
+**[C com o OK do E]** gravar a variável → **[E]** copiar e-mail e código para
+**App access** ("Acesso ao app").
+
+Roteiro para o formulário (em inglês):
+
+> **Passenger app:** tap "Entrar" > "Continuar com e-mail" > type the e-mail >
+> "Receber código" > type the fixed code. Do not use the Google button.
+> Accept the terms and allow location.
+>
+> **Driver app:** allow the requested permissions, tap "Entrar ou cadastrar" >
+> "Continuar com e-mail" > type the e-mail > "Receber código" > type the fixed
+> code. Accept the terms, then tap "FICAR ONLINE".
+>
+> **Full ride (two devices):** keep the driver online, request a ride in the
+> passenger app (category "Carro"), accept it on the driver app. The boarding
+> code shown to the passenger is typed by the driver to start the ride.
 
 ## 6. Segurança dos dados (Data safety — rascunho para conferir)
 

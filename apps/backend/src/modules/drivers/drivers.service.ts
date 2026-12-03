@@ -193,7 +193,12 @@ export class DriversService {
       const progress = await this.getDocumentProgress(driver.id);
       // Aprovado com conferencia presencial: as fotos ainda nao existem no
       // sistema, mas os documentos foram vistos pela Central.
-      if (!progress.isComplete && !(await this.aprovadoPresencialmente(driver.id))) {
+      // Conta de revisao da loja (teste): nao tem foto de documento nenhuma.
+      if (
+        !progress.isComplete &&
+        !(await this.aprovadoPresencialmente(driver.id)) &&
+        !(await this.prisma.contaDeRevisao(userId))
+      ) {
         throw new BusinessException(
           ERROR_CODES.DOCUMENTS_INCOMPLETE,
           `Documentos pendentes: ${progress.missing.join(', ')}.`,
