@@ -49,7 +49,8 @@ function normalizarBiblioteca(mod) {
     useMultiFileAuthState: pegar('useMultiFileAuthState'),
     DisconnectReason: pegar('DisconnectReason') || { loggedOut: 401, restartRequired: 515, connectionReplaced: 440 },
     Browsers: pegar('Browsers'),
-    downloadMediaMessage: pegar('downloadMediaMessage')
+    downloadMediaMessage: pegar('downloadMediaMessage'),
+    fetchLatestBaileysVersion: pegar('fetchLatestBaileysVersion')
   };
   if (typeof lib.makeWASocket !== 'function' || typeof lib.useMultiFileAuthState !== 'function') {
     throw new Error('A biblioteca do WhatsApp instalada tem um formato inesperado.');
@@ -295,8 +296,19 @@ function criar({ authDir, libDir, log = console } = {}) {
     const registrado = !!(auth.creds && auth.creds.registered);
     if (!registrado && !telefonePareamento) { mudar('desconectado', 'Aguardando pareamento.'); return; }
 
+    // 03/12/2026: sem informar a versão do WhatsApp Web, o WhatsApp recusa a conexão (erro 405) e o código de pareamento
+    // nunca vale. Busca a versão atual; se não conseguir, segue com a versão embutida na biblioteca.
+    let versao = null;
+    if (typeof lib.fetchLatestBaileysVersion === 'function') {
+      try {
+        const r = await lib.fetchLatestBaileysVersion();
+        if (r && Array.isArray(r.version) && r.version.length === 3) versao = r.version;
+      } catch (err) { log.error('[whatsapp] não consegui buscar a versão atual do WhatsApp Web:', err.message); }
+    }
+
     const s = lib.makeWASocket({
       auth,
+      ...(versao ? { version: versao } : {}),
       printQRInTerminal: false,
       logger: SEM_LOG,
       browser: lib.Browsers && lib.Browsers.ubuntu ? lib.Browsers.ubuntu('Chrome') : ['Ubuntu', 'Chrome', '22.04.4'],
