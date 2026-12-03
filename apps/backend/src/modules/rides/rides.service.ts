@@ -10,6 +10,7 @@ import { GeoService } from '../geo/geo.service';
 import { tocarJornada } from '../painel-motorista/jornada';
 import { regrasDaCarteira, semSaldo } from '../painel-motorista/regras-carteira';
 import { recebeEstaForma } from '../drivers/formas-de-pagamento';
+import { situacaoDasFotos } from '../drivers/prazo-das-fotos';
 import { cuponsDisponiveis, descontoDoCupom, validarCupom } from './cupons';
 import { categoriasQueAtendem, ehMoto } from './categorias';
 import { distanciaDoTaximetro, lerCobranca, paradasQueValem } from './cobranca';
@@ -641,6 +642,11 @@ export class RidesService {
         donos.filter((d) => !recebeEstaForma(d.user?.metadata, corrida.paymentMethodType)).map((d) => d.id),
       );
       aptos = aptos.filter((m) => !naoRecebe.has(m.driverId));
+    }
+    // Aprovado sem as fotos e com o prazo vencido: nao recebe ate enviar.
+    if (aptos.length > 0) {
+      const fotos = await situacaoDasFotos(this.prisma, aptos.map((m) => m.driverId));
+      aptos = aptos.filter((m) => !fotos.get(m.driverId)?.atrasado);
     }
 
     let fila: typeof aptos = [];

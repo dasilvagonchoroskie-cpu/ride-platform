@@ -57,6 +57,8 @@ export const reviewDriverSchema = z
      * conferido — fica gravado na auditoria.
      */
     presentialCheck: z.boolean().optional(),
+    /** Aprovado sem as fotos: em quantos dias precisa enviar pelo app. */
+    prazoDiasFotos: z.number().int().min(1).max(60).optional(),
   })
   .refine((v) => !v.presentialCheck || (v.reason?.length ?? 0) >= 10, {
     message: 'Descreva o que foi conferido pessoalmente.',

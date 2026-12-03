@@ -2439,11 +2439,22 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
       await _persistProfile();
       // O cadastro do servidor tambem diz se a Central ja aprovou.
       await _mudarAprovacao(d['status'] as String?);
+      await _sairSeAsFotosAtrasaram(d);
     } catch (_) {
       // Ainda sem cadastro no servidor, ou sem rede.
     }
     await carregarCarros();
     notifyListeners();
+  }
+
+  /// Venceu o prazo das fotos: o servidor ja nao manda chamado. O aplicativo
+  /// sai do ar e diz o motivo, em vez de mostrar "disponivel" sem receber
+  /// nada. Corrida em andamento ou chamado tocando nao sao interrompidos.
+  Future<void> _sairSeAsFotosAtrasaram(Map<String, dynamic> cadastro) async {
+    if (cadastro['fotosAtrasadas'] != true) return;
+    if (!(profile?.isOnline ?? false) || activeRide != null || offer != null) return;
+    await goOffline();
+    _avisar('O prazo para enviar as fotos terminou. Envie em Perfil e documentos para voltar a receber chamados.');
   }
 
   // ------------------------------------------------------------------

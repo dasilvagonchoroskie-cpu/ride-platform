@@ -37,6 +37,10 @@ String formatDateTime(String iso) {
   }
 }
 
+/// "09/12"
+String diaMesNumerico(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+
 // ---------------------------------------------------------------------
 // Datas e duracoes em portugues, sem depender de pacote de idioma.
 // ---------------------------------------------------------------------

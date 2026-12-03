@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme/central_theme.dart';
 import '../core/utils/geo.dart';
@@ -49,6 +50,56 @@ class _VisaoGeralState extends State<VisaoGeral> {
 
   /// Filtro do mapa (so o que e desenhado; despacho, localizacao e SOS nao dependem dele).
   FiltroDoMapa _filtro = FiltroDoMapa.todos;
+
+  /// Aproximacao que mostra uma cidade inteira na tela do celular.
+  static const double zoomDaCidade = 13;
+
+  static const String chaveDaLegenda = 'central.legendaRecolhida';
+  bool _legendaRecolhida = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lerLegenda();
+  }
+
+  Future<void> _lerLegenda() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final recolhida = prefs.getBool(chaveDaLegenda) ?? false;
+      if (mounted && recolhida != _legendaRecolhida) setState(() => _legendaRecolhida = recolhida);
+    } catch (_) {
+      // Sem o registro no aparelho, a legenda comeca aberta.
+    }
+  }
+
+  Future<void> _alternarLegenda() async {
+    final recolhida = !_legendaRecolhida;
+    setState(() => _legendaRecolhida = recolhida);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(chaveDaLegenda, recolhida);
+    } catch (_) {}
+  }
+
+  /// Abre o mapa mostrando a cidade toda, e nao colado nos motoristas. Com
+  /// SOS aberto (ou sem uma cidade so na tela), enquadra tudo.
+  void _abrirNaCidade(PainelState p) {
+    final cidade = p.cidadeDoMapa;
+    if (cidade == null || p.alertas.any((a) => a.posicao != null)) {
+      _enquadrar(p);
+      return;
+    }
+    _verCidade(cidade);
+  }
+
+  void _verCidade(Praca cidade) {
+    if (_google) {
+      _controleGoogle.mover(cidade.posicao, zoom: zoomDaCidade);
+    } else {
+      _mapa.move(_ll(cidade.posicao), zoomDaCidade);
+    }
+  }
 
   /// Mapa do Google nesta montagem (nos testes, sempre o flutter_map).
   bool get _google => usarGoogleMaps && mostrarRuasNoMapa;
@@ -115,7 +166,7 @@ class _VisaoGeralState extends State<VisaoGeral> {
     if (!_centralizou && p.dadosDaCidadeNaTela) {
       _centralizou = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _enquadrar(p);
+        if (mounted) _abrirNaCidade(p);
       });
     }
 
@@ -181,7 +232,7 @@ class _VisaoGeralState extends State<VisaoGeral> {
         Positioned.fill(
           child: _google
               ? gm.GoogleMap(
-                  initialCameraPosition: gm.CameraPosition(target: paraGoogle(p.centro), zoom: 14),
+                  initialCameraPosition: gm.CameraPosition(target: paraGoogle(p.centro), zoom: p.cidadeDoMapa == null ? 14 : zoomDaCidade),
                   style: estiloGoogle,
                   // Indicadores em cima e legenda embaixo ficam fora da area do mapa
                   // (o logo do Google continua visivel).
@@ -196,7 +247,7 @@ class _VisaoGeralState extends State<VisaoGeral> {
                     _controleGoogle.mapa = c;
                     if (p.atualizadoEm != null) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) _enquadrar(p);
+                        if (mounted) _abrirNaCidade(p);
                       });
                     }
                   },
@@ -244,7 +295,7 @@ class _VisaoGeralState extends State<VisaoGeral> {
                 )
               : FlutterMap(
             mapController: _mapa,
-            options: MapOptions(initialCenter: _ll(p.centro), initialZoom: 14),
+            options: MapOptions(initialCenter: _ll(p.centro), initialZoom: p.cidadeDoMapa == null ? 14 : zoomDaCidade),
             children: [
               if (mostrarRuasNoMapa)
                 MapaConfig.atual.camadaDeRuas(pacote: 'com.rideplatform.central_app', maxZoom: MapaConfig.maxZoom.toDouble()),
@@ -309,29 +360,11 @@ class _VisaoGeralState extends State<VisaoGeral> {
             ],
           ),
         ),
-        // Legenda e botao de enquadrar.
+        // Legenda (recolhe pela setinha) e botoes do mapa.
         Positioned(
           left: Spacing.sm,
           bottom: Spacing.sm,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: Spacing.sm, vertical: Spacing.xs),
-            decoration: BoxDecoration(
-              color: AppColors.surface.withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(Radii.md),
-              boxShadow: AppColors.sombraFlutuante,
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ItemDaLegenda(cor: AppColors.success, texto: 'Livre (online)'),
-                ItemDaLegenda(cor: AppColors.warning, texto: 'Em corrida (passageiro)', selo: seloPassageiro),
-                ItemDaLegenda(cor: AppColors.comercio, texto: 'Entrega do Comércio', selo: seloComercio),
-                ItemDaLegenda(cor: cinzaOffline, texto: 'Offline (última posição)'),
-                ItemDaLegenda(cor: AppColors.primary, texto: 'Esperando motorista'),
-                ItemDaLegenda(cor: AppColors.danger, texto: 'SOS (prioridade máxima)'),
-              ],
-            ),
-          ),
+          child: _Legenda(recolhida: _legendaRecolhida, aoAlternar: _alternarLegenda),
         ),
         // Bussola (como no Google Maps) e enquadrar todos os carros.
         Positioned(
@@ -342,6 +375,16 @@ class _VisaoGeralState extends State<VisaoGeral> {
             children: [
               BotaoBussola(controle: _controle),
               const SizedBox(height: Spacing.sm),
+              if (p.cidadeDoMapa != null) ...[
+                FloatingActionButton.small(
+                  heroTag: 'cidade-toda',
+                  backgroundColor: AppColors.surface,
+                  tooltip: 'Ver a cidade toda',
+                  onPressed: () => _verCidade(p.cidadeDoMapa!),
+                  child: const Icon(Icons.location_city, color: AppColors.text),
+                ),
+                const SizedBox(height: Spacing.sm),
+              ],
               FloatingActionButton.small(
                 heroTag: 'enquadrar',
                 backgroundColor: AppColors.surface,
@@ -512,6 +555,62 @@ class _VisaoGeralState extends State<VisaoGeral> {
         ),
         ),
       ),
+    );
+  }
+}
+
+class _Legenda extends StatelessWidget {
+  const _Legenda({required this.recolhida, required this.aoAlternar});
+
+  final bool recolhida;
+  final VoidCallback aoAlternar;
+
+  static const _itens = [
+    ItemDaLegenda(cor: AppColors.success, texto: 'Livre (online)'),
+    ItemDaLegenda(cor: AppColors.warning, texto: 'Em corrida (passageiro)', selo: seloPassageiro),
+    ItemDaLegenda(cor: AppColors.comercio, texto: 'Entrega do Comércio', selo: seloComercio),
+    ItemDaLegenda(cor: cinzaOffline, texto: 'Offline (última posição)'),
+    ItemDaLegenda(cor: AppColors.primary, texto: 'Esperando motorista'),
+    ItemDaLegenda(cor: AppColors.danger, texto: 'SOS (prioridade máxima)'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final seta = IconButton(
+      key: const ValueKey('seta-da-legenda'),
+      tooltip: recolhida ? 'Mostrar legenda' : 'Esconder legenda',
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      icon: Icon(recolhida ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, color: AppColors.textMuted),
+      onPressed: aoAlternar,
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(Spacing.sm, Spacing.xs, Spacing.xs, Spacing.xs),
+      decoration: BoxDecoration(
+        color: AppColors.surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(Radii.md),
+        boxShadow: AppColors.sombraFlutuante,
+      ),
+      child: recolhida
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Legenda', style: AppText.caption.copyWith(color: AppColors.textMuted)),
+                seta,
+              ],
+            )
+          // A setinha fica no canto de cima, sobre o espaco que sobra ao lado
+          // do primeiro item (o mais curto), sem alargar a caixa.
+          : Stack(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(right: Spacing.xs),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: _itens),
+                ),
+                Positioned(top: 0, right: 0, child: seta),
+              ],
+            ),
     );
   }
 }

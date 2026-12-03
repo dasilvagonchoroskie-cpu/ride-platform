@@ -19,6 +19,7 @@ function montar(opcoes: {
   revisao?: boolean;
   pagamento?: string;
   formas?: Record<string, string[]>;
+  prazoVencido?: string[];
 }) {
   const corridas: Record<string, any> = {
     r1: { id: 'r1', passengerId: 'p1', status: RideStatus.REQUESTED, category: 'CARRO', paymentMethodType: opcoes.pagamento ?? 'PIX', pickupLat: COLETA.latitude, pickupLng: COLETA.longitude, requestedAt: new Date(), scheduledFor: null },
@@ -81,6 +82,13 @@ function montar(opcoes: {
       findMany: jest.fn(async ({ where }) =>
         where.id.in.map((id: string) => ({ id, user: { metadata: opcoes.formas?.[id] ? { formasDePagamento: opcoes.formas[id] } : null } }))),
     },
+    auditLog: {
+      findMany: jest.fn(async ({ where }) =>
+        where.entityId.in
+          .filter((id: string) => opcoes.prazoVencido?.includes(id))
+          .map((entityId: string) => ({ entityId, after: { prazoDasFotos: '2020-01-01T00:00:00.000Z' } }))),
+    },
+    driverDocument: { findMany: jest.fn(async () => []) },
     user: { findUnique: jest.fn(async () => ({ metadata: { motoristasFavoritos: opcoes.favoritos ?? [] } })) },
     contaDeTeste: jest.fn(async () => !!opcoes.teste),
     contaDeRevisao: jest.fn(async () => !!opcoes.revisao),
@@ -326,5 +334,13 @@ describe('Chamada: forma de pagamento do pedido', () => {
     const t = montar({ motoristas: [ana, bia], pagamento: 'CASH' });
     await t.rides.procurarMotorista('r1');
     expect(t.chamados()).toEqual(['ana']);
+  });
+});
+
+describe('Chamada: prazo das fotos', () => {
+  it('quem passou do prazo sem enviar nao e chamado', async () => {
+    const t = montar({ motoristas: [ana, bia], prazoVencido: ['ana'] });
+    await t.rides.procurarMotorista('r1');
+    expect(t.chamados()).toEqual(['bia']);
   });
 });

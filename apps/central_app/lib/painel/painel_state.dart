@@ -68,8 +68,8 @@ class PainelState extends ChangeNotifier {
 
   Coords get centro {
     // Cidade escolhida no topo (Evandro, 11/10/2026): o mapa vai para ela.
-    final cidade = pracaNaTela;
-    if (cidade != null && temPosicao(cidade)) return cidade.posicao;
+    final cidade = cidadeDoMapa;
+    if (cidade != null) return cidade.posicao;
     if (PosicaoDoAparelho.atual != null) return PosicaoDoAparelho.atual!;
     if (motoristas.any((m) => m.posicao != null)) return motoristas.firstWhere((m) => m.posicao != null).posicao!;
     if (corridas.isNotEmpty) return corridas.first.embarque;
@@ -120,6 +120,13 @@ class PainelState extends ChangeNotifier {
     final id = e.dono ? api.praca : e.praca;
     if (id == null) return e.dono ? null : e.pracas.firstOrNull;
     return e.pracas.where((p) => p.id == id).firstOrNull;
+  }
+
+  /// Cidade que o mapa mostra inteira (Evandro, 27/11/2026): a da tela, ou a
+  /// unica que existe. null = "Todas as cidades" ou cidade sem posicao.
+  Praca? get cidadeDoMapa {
+    final cidade = pracaNaTela ?? (eu?.pracas.length == 1 ? eu!.pracas.first : null);
+    return cidade != null && temPosicao(cidade) ? cidade : null;
   }
 
   /// "Todas as cidades" do dono: cada cidade vira um ponto no mapa (toque

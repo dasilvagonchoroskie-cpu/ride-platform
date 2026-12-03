@@ -316,19 +316,38 @@ class _DetalheMotoristaState extends State<DetalheMotorista> {
   void _recarregar() => setState(() { _dados = _api.motorista(widget.id); });
 
   Future<void> _mudarStatus(MotoristaDetalhe d, String status, String titulo, String explicacao) async {
-    final motivo = await pedirTexto(
-      context,
-      titulo: titulo,
-      rotulo: status == 'APPROVED' ? 'Anotação da conferência' : 'Justificativa',
-      explicacao: explicacao,
-      confirmar: titulo,
-    );
-    if (motivo == null || !mounted) return;
-    if (status == 'APPROVED' && motivo.length < 10) {
-      avisar(context, 'Descreva o que conferiu pessoalmente (pelo menos 10 letras).', erro: true);
-      return;
+    String? motivo;
+    int? prazoDias;
+    if (status == 'APPROVED') {
+      final r = await showDialog<(String, int)>(
+        context: context,
+        builder: (_) => _DialogoAprovar(titulo: titulo, explicacao: explicacao),
+      );
+      motivo = r?.$1;
+      prazoDias = r?.$2;
+    } else {
+      motivo = await pedirTexto(context, titulo: titulo, rotulo: 'Justificativa', explicacao: explicacao, confirmar: titulo);
     }
-    final ok = await tentar(context, () => _api.mudarStatusMotorista(d.base.id, status, motivo), sucesso: 'Pronto: ${nomeDoStatusMotorista(status)}.');
+    if (motivo == null || !mounted) return;
+    final texto = motivo;
+    final ok = await tentar(
+      context,
+      () => _api.mudarStatusMotorista(d.base.id, status, texto, prazoDiasFotos: prazoDias),
+      sucesso: 'Pronto: ${nomeDoStatusMotorista(status)}.',
+    );
+    if (ok) _recarregar();
+  }
+
+  /// Motorista aprovado que ainda nao mandou as fotos: a Central escolhe um
+  /// novo prazo, contado a partir de hoje.
+  Future<void> _darPrazo(MotoristaDetalhe d) async {
+    final dias = await showDialog<int>(context: context, builder: (_) => const _DialogoPrazo());
+    if (dias == null || !mounted) return;
+    final ok = await tentar(
+      context,
+      () => _api.mudarStatusMotorista(d.base.id, 'APPROVED', 'Prazo das fotos definido pela Central', prazoDiasFotos: dias),
+      sucesso: 'Prazo salvo. O motorista foi avisado.',
+    );
     if (ok) _recarregar();
   }
 
@@ -514,6 +533,8 @@ class _DetalheMotoristaState extends State<DetalheMotorista> {
                     ),
                   for (final doc in m.documentos)
                     _Documento(doc: doc, api: _api, depois: _recarregar, temAprovado: d.tiposAprovados.contains(doc.tipo)),
+                  if (m.status == 'APPROVED' && d.temRegraDePrazo && d.fotosQueFaltam.isNotEmpty)
+                    _PrazoDasFotos(d: d, aoDarPrazo: () => _darPrazo(d)),
                 ],
               ),
               _Bloco(
@@ -850,6 +871,173 @@ class _Carteira extends StatelessWidget {
             ));
             depois();
           },
+        ),
+      ],
+    );
+  }
+}
+
+const _prazoPadraoDias = 7;
+
+/// Dias de prazo digitados; null se nao for um numero de 1 a 60.
+int? diasDePrazo(String texto) {
+  final n = int.tryParse(texto.trim());
+  return n != null && n >= 1 && n <= 60 ? n : null;
+}
+
+class _PrazoDasFotos extends StatelessWidget {
+  const _PrazoDasFotos({required this.d, required this.aoDarPrazo});
+
+  final MotoristaDetalhe d;
+  final VoidCallback aoDarPrazo;
+
+  @override
+  Widget build(BuildContext context) {
+    final prazo = d.prazoDasFotos?.toLocal();
+    final data = prazo == null
+        ? ''
+        : '${prazo.day.toString().padLeft(2, '0')}/${prazo.month.toString().padLeft(2, '0')}/${prazo.year}';
+    final faltam = d.fotosQueFaltam.map(nomeDoDocumento).join(', ');
+    final (texto, cor) = prazo == null
+        ? ('Sem prazo para enviar as fotos.', AppColors.textMuted)
+        : d.fotosAtrasadas
+            ? ('Prazo vencido em $data: não recebe chamados.', AppColors.danger)
+            : ('Prazo para enviar as fotos: $data.', AppColors.text);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: Spacing.sm),
+        Text(texto, style: AppText.bodyStrong.copyWith(color: cor)),
+        Text('Faltam: $faltam', style: AppText.caption.copyWith(color: AppColors.textMuted)),
+        TextButton.icon(
+          icon: const Icon(Icons.event_outlined),
+          label: Text(prazo == null ? 'Dar um prazo' : 'Dar mais prazo'),
+          onPressed: aoDarPrazo,
+        ),
+      ],
+    );
+  }
+}
+
+/// Aprovacao: o que foi conferido e o prazo para as fotos que faltarem.
+class _DialogoAprovar extends StatefulWidget {
+  const _DialogoAprovar({required this.titulo, required this.explicacao});
+
+  final String titulo;
+  final String explicacao;
+
+  @override
+  State<_DialogoAprovar> createState() => _DialogoAprovarState();
+}
+
+class _DialogoAprovarState extends State<_DialogoAprovar> {
+  final _anotacao = TextEditingController();
+  final _dias = TextEditingController(text: '$_prazoPadraoDias');
+  String? _erroAnotacao;
+  String? _erroDias;
+
+  @override
+  void dispose() {
+    _anotacao.dispose();
+    _dias.dispose();
+    super.dispose();
+  }
+
+  void _confirmar() {
+    final texto = _anotacao.text.trim();
+    final dias = diasDePrazo(_dias.text);
+    setState(() {
+      _erroAnotacao = texto.length < 10 ? 'Descreva o que conferiu (pelo menos 10 letras).' : null;
+      _erroDias = dias == null ? 'Digite de 1 a 60 dias.' : null;
+    });
+    if (_erroAnotacao != null || dias == null) return;
+    Navigator.of(context).pop((texto, dias));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.titulo),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.explicacao, style: AppText.caption.copyWith(color: AppColors.textMuted)),
+          const SizedBox(height: Spacing.md),
+          TextField(
+            key: const ValueKey('anotacao-da-aprovacao'),
+            controller: _anotacao,
+            autofocus: true,
+            maxLines: 3,
+            minLines: 1,
+            style: AppText.body,
+            decoration: InputDecoration(labelText: 'Anotação da conferência', errorText: _erroAnotacao, errorMaxLines: 2),
+          ),
+          const SizedBox(height: Spacing.md),
+          TextField(
+            key: const ValueKey('prazo-das-fotos-dias'),
+            controller: _dias,
+            keyboardType: TextInputType.number,
+            style: AppText.body,
+            decoration: InputDecoration(
+              labelText: 'Prazo para enviar as fotos (dias)',
+              helperText: 'Vale se faltar foto no sistema. Vencido, ele não recebe chamados até enviar.',
+              helperMaxLines: 3,
+              errorText: _erroDias,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Voltar')),
+        FilledButton(onPressed: _confirmar, child: Text(widget.titulo)),
+      ],
+    );
+  }
+}
+
+class _DialogoPrazo extends StatefulWidget {
+  const _DialogoPrazo();
+
+  @override
+  State<_DialogoPrazo> createState() => _DialogoPrazoState();
+}
+
+class _DialogoPrazoState extends State<_DialogoPrazo> {
+  final _dias = TextEditingController(text: '$_prazoPadraoDias');
+  String? _erro;
+
+  @override
+  void dispose() {
+    _dias.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Prazo para as fotos'),
+      content: TextField(
+        key: const ValueKey('novo-prazo-dias'),
+        controller: _dias,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        style: AppText.body,
+        decoration: InputDecoration(labelText: 'Quantos dias a partir de hoje', errorText: _erro),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Voltar')),
+        FilledButton(
+          onPressed: () {
+            final dias = diasDePrazo(_dias.text);
+            if (dias == null) {
+              setState(() => _erro = 'Digite de 1 a 60 dias.');
+              return;
+            }
+            Navigator.of(context).pop(dias);
+          },
+          child: const Text('Salvar prazo'),
         ),
       ],
     );

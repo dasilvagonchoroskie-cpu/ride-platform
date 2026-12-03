@@ -25,10 +25,18 @@ import {
   type FormaDoMotorista,
 } from '@ride/shared';
 import { formasDoMotorista } from './formas-de-pagamento';
+import {
+  APROVACAO_PRESENCIAL,
+  avisoDeAtraso,
+  dataCurta,
+  fotosQueFaltam,
+  novoPrazo,
+  prazoDoRegistro,
+  resumoDasFotos,
+  situacaoDasFotos,
+} from './prazo-das-fotos';
 
 
-/** Acao gravada na auditoria quando a Central aprova sem as fotos no sistema. */
-const APROVACAO_PRESENCIAL = 'DRIVER_APPROVED_PRESENTIAL';
 
 @Injectable()
 export class DriversService {
@@ -209,17 +217,20 @@ export class DriversService {
       // Aprovado com conferencia presencial: as fotos ainda nao existem no
       // sistema, mas os documentos foram vistos pela Central.
       // Conta de revisao da loja (teste): nao tem foto de documento nenhuma.
-      if (
-        !progress.isComplete &&
-        !(await this.aprovadoPresencialmente(driver.id)) &&
-        !(await this.prisma.contaDeRevisao(userId))
-      ) {
-        throw new BusinessException(
-          ERROR_CODES.DOCUMENTS_INCOMPLETE,
-          `Documentos pendentes: ${progress.missing.join(', ')}.`,
-          422,
-          progress,
-        );
+      if (!progress.isComplete && !(await this.prisma.contaDeRevisao(userId))) {
+        if (!(await this.aprovadoPresencialmente(driver.id))) {
+          throw new BusinessException(
+            ERROR_CODES.DOCUMENTS_INCOMPLETE,
+            `Documentos pendentes: ${progress.missing.join(', ')}.`,
+            422,
+            progress,
+          );
+        }
+        // Passou o prazo das fotos sem enviar.
+        const fotos = (await situacaoDasFotos(this.prisma, [driver.id])).get(driver.id);
+        if (fotos?.atrasado) {
+          throw new BusinessException(ERROR_CODES.DOCUMENTS_INCOMPLETE, avisoDeAtraso(fotos), 422, progress);
+        }
       }
 
       const activeVehicles = await this.prisma.vehicle.count({ where: { driverId: driver.id, isActive: true } });
@@ -359,9 +370,13 @@ export class DriversService {
       })),
     );
 
+    const fotos =
+      driver.status === DriverStatus.APPROVED ? (await situacaoDasFotos(this.prisma, [driverId])).get(driverId) : undefined;
+
     return {
       ...driver,
       documents,
+      ...resumoDasFotos(fotos),
       progress: await this.getDocumentProgress(driverId),
     };
   }
@@ -501,7 +516,11 @@ export class DriversService {
           action: APROVACAO_PRESENCIAL,
           entity: 'Driver',
           entityId: driver.id,
-          after: { conferencia: 'Documentos conferidos pela Central (cadastro direto/ponte)', origem: 'adminCreate' },
+          after: {
+            conferencia: 'Documentos conferidos pela Central (cadastro direto/ponte)',
+            origem: 'adminCreate',
+            prazoDasFotos: novoPrazo().toISOString(),
+          },
         },
       });
     }
@@ -560,6 +579,13 @@ export class DriversService {
     await this.cuidarDoVeiculoNaAtualizacao(alvo.id, adminId, input.vehicle);
 
     if (input.aprovar) {
+      // Atualizar o cadastro nao muda o prazo das fotos que ja existe.
+      const anterior = await this.prisma.auditLog.findFirst({
+        where: { entity: 'Driver', entityId: alvo.id, action: APROVACAO_PRESENCIAL },
+        orderBy: { createdAt: 'desc' },
+        select: { after: true },
+      });
+      const prazo = anterior ? prazoDoRegistro(anterior.after) : novoPrazo();
       await this.prisma.auditLog.create({
         data: {
           actorId: adminId,
@@ -567,7 +593,11 @@ export class DriversService {
           action: APROVACAO_PRESENCIAL,
           entity: 'Driver',
           entityId: alvo.id,
-          after: { conferencia: 'Atualizacao conferida pela Central (ponte CRM)', origem: 'adminAtualizarDoCrm' },
+          after: {
+            conferencia: 'Atualizacao conferida pela Central (ponte CRM)',
+            origem: 'adminAtualizarDoCrm',
+            prazoDasFotos: prazo?.toISOString(),
+          },
         },
       });
     }
@@ -679,6 +709,8 @@ export class DriversService {
       }
     }
 
+    const prazo = semFoto ? novoPrazo(input.prazoDiasFotos) : null;
+
     const updated = await this.repo.update(driverId, {
       status: input.status,
       approvedAt: input.status === DriverStatus.APPROVED ? new Date() : null,
@@ -696,15 +728,31 @@ export class DriversService {
           action: APROVACAO_PRESENCIAL,
           entity: 'Driver',
           entityId: driverId,
-          after: { conferencia: input.reason ?? '', documentosSemFoto: semFoto },
+          after: { conferencia: input.reason ?? '', documentosSemFoto: semFoto, prazoDasFotos: prazo?.toISOString() },
         },
       });
+    }
+
+    // Faltando foto do aplicativo, o motorista fica sabendo ate quando enviar.
+    const ate =
+      prazo &&
+      fotosQueFaltam(
+        await this.prisma.driverDocument.findMany({
+          where: { driverId },
+          orderBy: { createdAt: 'desc' },
+          select: { type: true, status: true, uploadedAt: true },
+        }),
+      ).length > 0
+        ? `Envie as fotos dos documentos pelo aplicativo ate ${dataCurta(prazo)} para continuar recebendo corridas.`
+        : null;
+    if (input.status === driver.status && ate) {
+      await this.caixa.avisar(driver.userId, 'Prazo para as fotos', ate, { tipo: 'conta' });
     }
 
     if (input.status !== driver.status) {
       const motivo = input.reason?.trim();
       const texto: Partial<Record<string, [string, string]>> = {
-        APPROVED: ['Cadastro aprovado', 'A Central aprovou seu cadastro. Conecte-se para receber corridas.'],
+        APPROVED: ['Cadastro aprovado', `A Central aprovou seu cadastro. ${ate ?? 'Conecte-se para receber corridas.'}`],
         REJECTED: ['Cadastro recusado', motivo || 'A Central recusou o cadastro. Fale com a Central.'],
         SUSPENDED: ['Cadastro suspenso', motivo || 'A Central suspendeu seu cadastro. Fale com a Central.'],
         BLOCKED: ['Cadastro bloqueado', motivo || 'A Central bloqueou seu cadastro. Fale com a Central.'],
@@ -953,8 +1001,12 @@ export class DriversService {
       ? await this.prisma.user.findUnique({ where: { id: driver.userId }, select: { metadata: true } })
       : null;
 
+    const fotos =
+      driver?.status === DriverStatus.APPROVED ? (await situacaoDasFotos(this.prisma, [driverId])).get(driverId) : undefined;
+
     return {
       ...driver,
+      ...resumoDasFotos(fotos),
       formasDePagamento: formasDoMotorista(dono?.metadata),
       progress: await this.getDocumentProgress(driverId),
       ...(await this.ondeAbrirOMapa(driverId)),

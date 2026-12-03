@@ -847,6 +847,9 @@ class MotoristaDetalhe {
     this.praca,
     this.pracaNome,
     this.tiposAprovados = const {},
+    this.temRegraDePrazo = false,
+    this.prazoDasFotos,
+    this.fotosAtrasadas = false,
   });
 
   final MotoristaCadastro base;
@@ -871,6 +874,24 @@ class MotoristaDetalhe {
   /// Tipos de documento que ja tem um aprovado (a foto nova de quem ja tem
   /// foto aprovada e uma troca: a aprovada vale ate a Central conferir).
   final Set<String> tiposAprovados;
+
+  /// O servidor ja conhece o prazo das fotos (servidor antigo nao manda).
+  final bool temRegraDePrazo;
+
+  /// Ate quando enviar as fotos que faltam; null = sem prazo.
+  final DateTime? prazoDasFotos;
+  final bool fotosAtrasadas;
+
+  /// Fotos que o aplicativo do motorista pede (a mesma lista da tela dele).
+  static const fotosDoAplicativo = ['PROFILE_PHOTO', 'CNH_FRONT', 'CRLV', 'VEHICLE_FRONT', 'CRIMINAL_RECORD'];
+
+  /// Falta: nunca enviada, ou a ultima foi recusada sem nenhuma aprovada.
+  List<String> get fotosQueFaltam => [
+        for (final tipo in fotosDoAplicativo)
+          if (!tiposAprovados.contains(tipo) &&
+              !base.documentos.any((d) => d.tipo == tipo && d.status != 'REJECTED'))
+            tipo,
+      ];
 
   factory MotoristaDetalhe.fromJson(Map<String, dynamic> j) {
     final u = j['user'] is Map ? j['user'] as Map : const {};
@@ -900,6 +921,9 @@ class MotoristaDetalhe {
       praca: j['praca'] as String?,
       pracaNome: j['pracaNome'] as String?,
       tiposAprovados: {for (final d in docs) if (d['status'] == 'APPROVED') _txt(d['type'])},
+      temRegraDePrazo: j.containsKey('fotosQueFaltam'),
+      prazoDasFotos: _data(j['prazoDasFotos']),
+      fotosAtrasadas: j['fotosAtrasadas'] == true,
     );
   }
 }
@@ -1705,11 +1729,12 @@ class PainelApi {
   Future<ResultadoExclusao> excluirMotoristas(List<String> ids) async =>
       ResultadoExclusao.fromJson(await _c.request('POST', '/admin/drivers/excluir', body: {'ids': ids}) as Map<String, dynamic>);
 
-  Future<void> mudarStatusMotorista(String id, String status, String motivo) =>
+  Future<void> mudarStatusMotorista(String id, String status, String motivo, {int? prazoDiasFotos}) =>
       _c.request('PATCH', '/admin/drivers/$id/review', body: {
         'status': status,
         'reason': motivo,
         if (status == 'APPROVED') 'presentialCheck': true,
+        if (prazoDiasFotos != null) 'prazoDiasFotos': prazoDiasFotos,
       });
 
   /// A Central poe ou troca a foto do motorista (ja entra aprovada).

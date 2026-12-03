@@ -7,6 +7,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { RidesService } from '../rides/rides.service';
 import { regrasDaCarteira, semSaldo } from '../painel-motorista/regras-carteira';
 import { nomeDaForma, recebeEstaForma } from '../drivers/formas-de-pagamento';
+import { situacaoDasFotos } from '../drivers/prazo-das-fotos';
 import { PracasService } from '../pracas/pracas.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { avisarOfertaNova } from '../rides/ofertas-ao-vivo';
@@ -395,6 +396,12 @@ export class CentralService {
     if (!recebeEstaForma(motorista.user.metadata, corrida.paymentMethodType)) {
       throw BusinessException.validation(
         `${motorista.user.name} nao recebe ${nomeDaForma(corrida.paymentMethodType)}. Escolha outro motorista.`,
+      );
+    }
+
+    if ((await situacaoDasFotos(this.prisma, [driverId])).get(driverId)?.atrasado) {
+      throw BusinessException.validation(
+        `${motorista.user.name} passou do prazo para enviar as fotos dos documentos. Veja no cadastro dele.`,
       );
     }
 
