@@ -816,6 +816,27 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
   /// CPF da conta (ex.: a de passageiro): ja vem preenchido no cadastro.
   String? cpfConta;
 
+  /// Traz do servidor os dados que o cadastro ja pode preencher. O e-mail e o
+  /// CPF so existiam na memoria: se o aplicativo fechasse no meio do cadastro
+  /// (para olhar a CNH, por exemplo), voltavam vazios. Sem rede volta null.
+  Future<({String? nome, String? email, String? cpf, String? telefone, String? cidade})?> buscarDadosDaConta() async {
+    if (!AppConfig.hasApi || profile == null) return null;
+    try {
+      final u = await _client.request('GET', '/auth/me') as Map<String, dynamic>;
+      email = u['email'] as String? ?? email;
+      cpfConta = u['cpf'] as String? ?? cpfConta;
+      return (
+        nome: u['name'] as String?,
+        email: u['email'] as String?,
+        cpf: u['cpf'] as String?,
+        telefone: u['phone'] as String?,
+        cidade: u['cidade'] as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Guarda a conta que acabou de entrar. Se ela ja e motorista (cadastrado
   /// antes, ou pela Central), traz o cadastro do servidor na hora: o app
   /// vai direto para a tela inicial, sem pedir os dados de novo.

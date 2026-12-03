@@ -202,11 +202,34 @@ describe('Cidade de cada motorista', () => {
   });
 
   it('definirPracaDoMotorista grava e limpa a cidade sem perder o resto do metadata', async () => {
-    const { servico, prisma } = montar({ usuarios: { u: { role: 'DRIVER', metadata: { teste: true, praca: 'goiatuba' } } } });
+    const { servico, prisma } = montar({
+      setting: [GOIATUBA, TEUTONIA],
+      usuarios: { u: { role: 'DRIVER', metadata: { teste: true, praca: 'goiatuba' } } },
+    });
     await servico.definirPracaDoMotorista('u', 'teutonia-rs');
-    expect(prisma.user.update).toHaveBeenLastCalledWith({ where: { id: 'u' }, data: { metadata: { teste: true, praca: 'teutonia-rs' } } });
+    expect(prisma.user.update).toHaveBeenLastCalledWith({
+      where: { id: 'u' },
+      data: { metadata: { teste: true, praca: 'teutonia-rs', cidade: TEUTONIA.nome } },
+    });
     await servico.definirPracaDoMotorista('u', null);
     expect(prisma.user.update).toHaveBeenLastCalledWith({ where: { id: 'u' }, data: { metadata: { teste: true } } });
+  });
+
+  it('a cidade escolhida no app do passageiro nao e trocada pela cidade de trabalho', async () => {
+    const { servico, prisma } = montar({ setting: [GOIATUBA, TEUTONIA], usuarios: { u: { role: 'DRIVER', metadata: { cidade: 'Goiatuba' } } } });
+    await servico.definirPracaDoMotorista('u', 'teutonia-rs');
+    expect(prisma.user.update).toHaveBeenLastCalledWith({
+      where: { id: 'u' },
+      data: { metadata: { cidade: 'Goiatuba', praca: 'teutonia-rs' } },
+    });
+  });
+
+  it('cidade de trabalho fora da lista do passageiro nao preenche nada', async () => {
+    const { servico, prisma } = montar({ usuarios: { u: { role: 'DRIVER', metadata: {} } } });
+    prisma.setting.findUnique.mockImplementation((async (a: { where: { key: string } }) =>
+      a.where.key.includes('pracas') ? { value: [TEUTONIA] } : { value: ['Goiatuba'] }) as never);
+    await servico.definirPracaDoMotorista('u', 'teutonia-rs');
+    expect(prisma.user.update).toHaveBeenLastCalledWith({ where: { id: 'u' }, data: { metadata: { praca: 'teutonia-rs' } } });
   });
 
   it('gravar a lista esquece o cache e registra quem gravou', async () => {

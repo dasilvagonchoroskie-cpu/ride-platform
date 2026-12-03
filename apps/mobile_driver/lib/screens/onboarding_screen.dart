@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/api/api_client.dart';
 import '../core/avisos.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/cidade.dart';
 import '../core/utils/formatters.dart';
 import '../core/utils/geo.dart';
 import '../data/models/driver_models.dart';
@@ -63,18 +64,43 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final digitado = driver.telefoneParaCadastro;
     if (_semTelefone && digitado != null) _telefone.text = telefoneBonito(digitado);
     final nome = driver.profile?.name ?? '';
-    // A conta nasce como "Motorista 1234" (ou "Passageiro 1234"): isso nao e nome.
-    if (nome.isNotEmpty && !nome.startsWith('Motorista') && !nome.startsWith('Passageiro')) _nome.text = nome;
+    _preencherNome(nome);
     _email.text = driver.email ?? '';
     // Conta de passageiro ja tem CPF: vem preenchido (os mesmos dados).
-    final cpfConta = driver.cpfConta;
-    if (cpfConta != null && cpfConta.length == 11) {
-      _cpf.text = '${cpfConta.substring(0, 3)}.${cpfConta.substring(3, 6)}.${cpfConta.substring(6, 9)}-${cpfConta.substring(9)}';
-    }
-    driver.carregarPracas();
+    _preencherCpf(driver.cpfConta);
+    _completarComDadosDaConta(driver);
     driver.carregarCategorias();
     _categoria = driver.categoriaDoCadastro ?? 'CARRO';
     _ehMoto = _categoria.toUpperCase().contains('MOTO');
+  }
+
+  void _preencherNome(String? nome) {
+    // A conta nasce como "Motorista 1234" (ou "Passageiro 1234"): isso nao e nome.
+    if (_nome.text.isNotEmpty || nome == null || nome.isEmpty) return;
+    if (nome.startsWith('Motorista') || nome.startsWith('Passageiro')) return;
+    _nome.text = nome;
+  }
+
+  void _preencherCpf(String? c) {
+    if (_cpf.text.isNotEmpty || c == null || c.length != 11) return;
+    _cpf.text = '${c.substring(0, 3)}.${c.substring(3, 6)}.${c.substring(6, 9)}-${c.substring(9)}';
+  }
+
+  /// Completa o que ainda esta vazio com a conta do servidor (quem ja se
+  /// cadastrou no app do passageiro). Nunca apaga o que a pessoa digitou.
+  Future<void> _completarComDadosDaConta(DriverState driver) async {
+    final cidades = driver.carregarPracas();
+    final conta = await driver.buscarDadosDaConta();
+    await cidades;
+    if (!mounted || conta == null) return;
+    setState(() {
+      _preencherNome(conta.nome);
+      if (_email.text.isEmpty) _email.text = conta.email ?? '';
+      _preencherCpf(conta.cpf);
+      // A conta ja tem telefone: o campo nao precisa mais ser pedido.
+      if (_semTelefone && (conta.telefone ?? '').isNotEmpty) _semTelefone = false;
+      _praca ??= pracaDaCidade(conta.cidade, driver.pracas);
+    });
   }
 
   @override

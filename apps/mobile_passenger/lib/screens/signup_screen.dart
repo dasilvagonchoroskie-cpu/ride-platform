@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api/api_client.dart';
+import '../core/config/app_config.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/formatters.dart';
 import '../core/utils/validadores.dart';
@@ -43,23 +44,44 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   void initState() {
     super.initState();
-    final u = context.read<AuthState>().user;
+    final auth = context.read<AuthState>();
+    final u = auth.user;
     if (u != null) {
-      // O servidor cria a conta como "Passageiro 1234": isso nao e nome.
-      if (!u.name.startsWith('Passageiro') && !u.name.startsWith('Motorista')) _nome.text = u.name;
       _pedeTelefone = u.telefonePendente || u.phone.isEmpty;
       // Digitou o telefone antes (sem conta): ja vem preenchido.
-      final digitado = context.read<AuthState>().telefoneParaCadastro;
+      final digitado = auth.telefoneParaCadastro;
       if (_pedeTelefone && digitado != null) {
         final d = onlyDigits(digitado);
         _telefone.text = formatPhoneInput(d.startsWith('55') && d.length > 11 ? d.substring(2) : d);
       }
-      _email.text = u.email ?? '';
-      _emailFixo = _email.text.isNotEmpty;
-      _comGoogle = u.entraComGoogle;
-      if (u.cpf != null) _cpf.text = formatarCpf(u.cpf!);
-      _genero = u.genero;
+      _preencher(u);
+      _completarComDadosDaConta(auth);
     }
+  }
+
+  /// Preenche so o que ainda esta vazio: nunca apaga o que foi digitado.
+  void _preencher(UserProfile u) {
+    // O servidor cria a conta como "Passageiro 1234": isso nao e nome.
+    if (_nome.text.isEmpty && !u.name.startsWith('Passageiro') && !u.name.startsWith('Motorista')) _nome.text = u.name;
+    if (_email.text.isEmpty && (u.email ?? '').isNotEmpty) {
+      _email.text = u.email!;
+      _emailFixo = true;
+    }
+    _comGoogle = _comGoogle || u.entraComGoogle;
+    if (_cpf.text.isEmpty && u.cpf != null) _cpf.text = formatarCpf(u.cpf!);
+    _genero ??= u.genero;
+    // A conta ja tem telefone: o campo nao precisa mais ser pedido.
+    if (_pedeTelefone && !u.telefonePendente && u.phone.isNotEmpty) _pedeTelefone = false;
+  }
+
+  /// Busca a conta no servidor: quem se cadastrou no app do motorista depois
+  /// de este aparelho guardar a conta tambem ve os dados preenchidos.
+  Future<void> _completarComDadosDaConta(AuthState auth) async {
+    if (!AppConfig.hasApi || auth.isDemoSession) return;
+    await auth.sincronizar();
+    final u = auth.user;
+    if (!mounted || u == null) return;
+    setState(() => _preencher(u));
   }
 
   @override

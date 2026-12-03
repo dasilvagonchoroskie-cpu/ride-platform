@@ -5,6 +5,7 @@ import type { AuthenticatedUser } from '../../common/decorators/current-user.dec
 import { PrismaService } from '../../database/prisma.service';
 import { CHAVE_PRACAS, caixaDaPraca, lerListaDePracas, pracaDoPonto } from './pracas.store';
 import type { Praca } from './pracas.store';
+import { chaveCidade, lerCidades } from '../operacao/operacao.store';
 
 type Meta = Record<string, unknown>;
 
@@ -189,12 +190,27 @@ export class PracasService {
     return (await this.doPonto({ latitude: r.pickupLat, longitude: r.pickupLng }))?.id ?? null;
   }
 
+  /** Nome da cidade de trabalho como aparece na lista do app do passageiro. */
+  private async cidadeDoPassageiro(id: string): Promise<string | null> {
+    const praca = (await this.listar()).find((p) => p.id === id);
+    if (!praca) return null;
+    const cidades = await lerCidades(this.prisma);
+    if (cidades.length === 0) return praca.nome;
+    const nomes = new Set([chaveCidade(praca.nome), chaveCidade(`${praca.nome} - ${praca.uf}`)]);
+    return cidades.find((c) => nomes.has(chaveCidade(c))) ?? null;
+  }
+
   /** Grava a praca do motorista (cadastro dele ou escolha do dono). */
   async definirPracaDoMotorista(userId: string, praca: string | null): Promise<void> {
     const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { metadata: true } });
     const meta = { ...((u?.metadata ?? {}) as Meta) };
     if (praca) meta.praca = praca;
     else delete meta.praca;
+    // Quem abrir o app do passageiro ja encontra a cidade preenchida.
+    if (praca && !meta.cidade) {
+      const cidade = await this.cidadeDoPassageiro(praca);
+      if (cidade) meta.cidade = cidade;
+    }
     await this.prisma.user.update({ where: { id: userId }, data: { metadata: meta as never } });
     this.motoristas = null;
   }
