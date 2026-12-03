@@ -42,31 +42,32 @@ describe('Detalhe da corrida pela rota comum', () => {
 });
 
 describe('Encerrar alerta de SOS', () => {
-  function montar(alerta: { latitude: number | null; longitude: number | null }) {
+  function montar(naListaDela: boolean) {
     const central = { resolverSos: jest.fn(async () => ({ ok: true })) };
-    const prisma = { safetyEvent: { findUnique: jest.fn(async () => alerta) } };
-    const c = new AdminCentralController(central as never, cidades(), prisma as never, {} as never, {} as never);
-    return { c, central };
+    const prisma = { safetyEvent: { findFirst: jest.fn(async () => (naListaDela ? { id: 'x' } : null)) } };
+    const pracas = cidades();
+    jest.spyOn(pracas, 'ondeSos').mockImplementation(async (p) => ({ daCidade: p }) as never);
+    const c = new AdminCentralController(central as never, pracas, prisma as never, {} as never, {} as never);
+    return { c, central, prisma };
   }
 
-  it('conta de cidade encerra o da propria cidade', async () => {
-    const { c, central } = montar({ latitude: 1, longitude: 1 });
+  it('conta de cidade encerra o que aparece na lista dela', async () => {
+    const { c, central, prisma } = montar(true);
     await c.resolver(DA_CIDADE_A, 'x', { note: '' });
+    expect(prisma.safetyEvent.findFirst).toHaveBeenCalledWith({ where: { id: 'x', daCidade: 'a' }, select: { id: true } });
     expect(central.resolverSos).toHaveBeenCalled();
   });
 
-  it.each([
-    ['de outra cidade', { latitude: 2, longitude: 2 }],
-    ['sem localizacao (nao aparece na lista dela)', { latitude: null, longitude: null }],
-  ])('conta de cidade nao encerra alerta %s', async (_nome, alerta) => {
-    const { c, central } = montar(alerta);
+  it('conta de cidade nao encerra o que nao e da cidade dela', async () => {
+    const { c, central } = montar(false);
     await expect(c.resolver(DA_CIDADE_A, 'x', { note: '' })).rejects.toThrow(/outra cidade/i);
     expect(central.resolverSos).not.toHaveBeenCalled();
   });
 
-  it('dono encerra alerta sem localizacao', async () => {
-    const { c, central } = montar({ latitude: null, longitude: null });
+  it('dono encerra qualquer alerta, mesmo sem localizacao', async () => {
+    const { c, central, prisma } = montar(false);
     await c.resolver(DONO, 'x', { note: '' });
+    expect(prisma.safetyEvent.findFirst).not.toHaveBeenCalled();
     expect(central.resolverSos).toHaveBeenCalled();
   });
 });

@@ -104,6 +104,7 @@ final List<String> _pedidosDeExclusao = [];
 
 /// Cenario do teste: SOS aberto e cadastro de motorista esperando a Central.
 bool _comSos = true;
+bool _sosAntigo = false;
 bool _comPendente = false;
 
 /// Motorista ativo trocou a foto de perfil e espera a Central (09/10/2026).
@@ -381,8 +382,9 @@ Object? _resposta(String metodo, String caminho, Map<String, String> q) {
           'id': 's1',
           'createdAt': '2026-10-03T13:00:00.000Z',
           'updatedAt': '2026-10-03T13:01:00.000Z',
-          'latitude': null,
-          'longitude': null,
+          'latitude': _sosAntigo ? -18.0125 : null,
+          'longitude': _sosAntigo ? -49.3547 : null,
+          'staleLocation': _sosAntigo,
           'resolved': false,
           'note': null,
           'who': {'name': 'Maria Aparecida dos Santos Oliveira', 'phone': '+5564999990000', 'role': 'PASSENGER'},
@@ -464,7 +466,8 @@ Object? _resposta(String metodo, String caminho, Map<String, String> q) {
       ],
     };
   }
-  if (caminho == '/api/admin/tariffs') {
+  // Salvar tambem devolve as tarifas (como o servidor de verdade).
+  if (caminho == '/api/admin/tariffs' || (metodo != 'GET' && caminho.startsWith('/api/admin/tariffs/'))) {
     return {
       'diurna': _bandeira('DIURNA', 6, 22),
       'noturna': _bandeira('NOTURNA', 22, 6),
@@ -1564,6 +1567,11 @@ void main() {
     await tester.ensureVisible(find.text('Salvar Conforto nesta cidade'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Salvar Conforto nesta cidade'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confira antes de salvar'), findsOneWidget);
+    expect(find.text('Nenhum valor mudou.'), findsOneWidget);
+    expect(_pedidosDeTarifa.where((p) => p.startsWith('PUT ')), isEmpty, reason: 'nada vai sem confirmar');
+    await tester.tap(find.text('Confirmar'));
     await _carregar(tester);
     expect(_pedidosDeTarifa.where((p) => p.startsWith('PUT /api/admin/tariffs/categoria/CONFORTO goiatuba ')), hasLength(1));
     expect(_pedidosDeTarifa.last, contains('"multiplicador":1.1'));
@@ -1572,9 +1580,99 @@ void main() {
     await tester.ensureVisible(find.text('Voltar ao padrão nesta cidade'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Voltar ao padrão nesta cidade'));
+    await tester.pumpAndSettle();
+    expect(find.text('Voltar ao padrão?'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await _carregar(tester);
+    expect(_pedidosDeTarifa.where((p) => p.startsWith('DELETE ')), isEmpty);
+    await tester.tap(find.text('Voltar ao padrão nesta cidade'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar'));
     await _carregar(tester);
     expect(_pedidosDeTarifa.last, startsWith('DELETE /api/admin/tariffs/categoria/CONFORTO goiatuba'));
     expect(find.text('Voltar ao padrão nesta cidade'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tarifas: preco novo aparece antes -> depois; cancelar nao grava; toque repetido grava uma vez', (tester) async {
+    _pedidosDeTarifa.clear();
+    await _abrir(tester, const TarifasTela());
+    await _carregar(tester);
+    final porKm = find.widgetWithText(TextField, 'Valor por km (R\$)');
+    await _rolarAte(tester, porKm);
+    final antes = tester.widget<TextField>(porKm).controller!.text;
+    await tester.enterText(porKm, '2575');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(porKm).controller!.text, '25,75');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+
+    final salvar = find.textContaining(RegExp(r'^Salvar (Carro|Popular)'));
+    await _rolarAte(tester, salvar);
+    await tester.tap(salvar);
+    await tester.tap(salvar, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Confira antes de salvar'), findsOneWidget);
+    final linha = 'Diurna · por km: ${reais((double.parse(antes.replaceAll('.', '').replaceAll(',', '.')) * 100).round())} → ${reais(2575)}';
+    expect(find.text(linha), findsOneWidget);
+    expect(find.textContaining('bandeirada:'), findsNothing, reason: 'so o que mudou');
+    await tester.tap(find.text('Cancelar'));
+    await _carregar(tester);
+    expect(_pedidosDeTarifa.where((p) => p.startsWith('PUT ')), isEmpty);
+    expect(find.text('Confira antes de salvar'), findsNothing);
+
+    await tester.tap(salvar);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar'));
+    await _carregar(tester);
+    final gravados = _pedidosDeTarifa.where((p) => p.startsWith('PUT /api/admin/tariffs/categoria/CARRO ')).toList();
+    expect(gravados, hasLength(1));
+    expect(gravados.first, contains('"perKmCents":2575'));
+    // Depois de salvar, o campo mostra o que o servidor devolveu.
+    await _rolarAte(tester, porKm);
+    expect(tester.widget<TextField>(porKm).controller!.text, antes);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tarifas: forma de cobrar e multiplicador pedem confirmacao', (tester) async {
+    _pedidosDeTarifa.clear();
+    await _abrir(tester, const TarifasTela());
+    await _carregar(tester);
+    await tester.tap(find.text('Preço fechado'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mudar a forma de cobrar?'), findsOneWidget);
+    expect(find.text('Taxímetro → Preço fechado'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await _carregar(tester);
+    expect(_pedidosDeTarifa.where((p) => p.contains('cobranca')), isEmpty);
+    await tester.tap(find.text('Preço fechado'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar'));
+    await _carregar(tester);
+    expect(_pedidosDeTarifa.where((p) => p.startsWith('PUT /api/admin/tariffs/cobranca ')), hasLength(1));
+    // O aviso de "salvo" fica por cima do rodape: espera ele sair.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    final salvar = find.text('Salvar multiplicador');
+    await tester.scrollUntilVisible(salvar, 300, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(salvar);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(salvar);
+    await tester.pumpAndSettle();
+    await tester.tap(salvar);
+    await tester.pumpAndSettle();
+    expect(find.text('Zona retirada: Rodoviaria (1,5x, raio 0,8 km)'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await _carregar(tester);
+    expect(_pedidosDeTarifa.where((p) => p.contains('multiplicador ')), isEmpty);
+    await tester.tap(salvar);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar'));
+    await _carregar(tester);
+    expect(_pedidosDeTarifa.where((p) => p.startsWith('PUT /api/admin/tariffs/multiplicador ')), hasLength(1));
     expect(tester.takeException(), isNull);
   });
 
@@ -1611,6 +1709,9 @@ void main() {
     await tester.ensureVisible(find.text('Criar categoria'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Criar categoria'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nome: Executivo'), findsOneWidget);
+    await tester.tap(find.text('Confirmar'));
     await _carregar(tester);
     final pedido = _pedidosDeTarifa.where((p) => p.startsWith('PUT /api/admin/tariffs/categoria/NOVA goiatuba ')).toList();
     expect(pedido, hasLength(1));
@@ -1673,6 +1774,31 @@ void main() {
     expect(find.text('190 Polícia'), findsOneWidget);
     expect(find.text('Silenciar'), findsOneWidget);
     expect(find.text('Contatos de emergência'), findsOneWidget);
+  });
+
+  testWidgets('SOS sem localizacao: a Central avisa e nao mostra mapa inventado', (tester) async {
+    await _abrir(tester, const Alertas());
+    await _carregar(tester);
+    expect(find.textContaining('SEM localização'), findsOneWidget);
+    await tester.tap(find.textContaining('Passageiro: Maria'));
+    await _carregar(tester);
+    expect(find.textContaining('Sem localização'), findsOneWidget);
+    expect(find.textContaining('Posição atualizada às'), findsNothing);
+    expect(find.text('Abrir no aplicativo de mapas'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('SOS com posicao antiga: a Central avisa que pode estar desatualizada', (tester) async {
+    _sosAntigo = true;
+    addTearDown(() => _sosAntigo = false);
+    await _abrir(tester, const Alertas());
+    await _carregar(tester);
+    expect(find.textContaining('posição antiga'), findsOneWidget);
+    await tester.tap(find.textContaining('Passageiro: Maria'));
+    await _carregar(tester);
+    expect(find.textContaining('pode estar desatualizada'), findsOneWidget);
+    expect(find.textContaining('Recebida às'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Cupons: lista e novo cupom', (tester) async {

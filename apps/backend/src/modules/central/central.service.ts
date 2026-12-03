@@ -973,7 +973,11 @@ export class CentralService {
 
   // ================= SOS =================
 
-  async acionarSos(userId: string, input: { latitude: number; longitude: number; rideId?: string }) {
+  async acionarSos(userId: string, input: { latitude?: number; longitude?: number; rideId?: string; posicaoAntiga?: boolean }) {
+    const tem = input.latitude !== undefined && input.longitude !== undefined;
+    const antiga = tem && input.posicaoAntiga === true;
+    const posicao = tem ? { latitude: input.latitude, longitude: input.longitude } : {};
+    const metadata = { atualizadoEm: new Date().toISOString(), ...(antiga ? { posicaoAntiga: true } : {}) } as never;
     const aberto = await this.prisma.safetyEvent.findFirst({
       where: { userId, type: 'PANIC_BUTTON', resolved: false, createdAt: { gt: new Date(Date.now() - 2 * HORA) } },
     });
@@ -990,20 +994,23 @@ export class CentralService {
       rideId = r?.id ?? null;
     }
     if (aberto) {
+      // Apertou de novo: uma posicao antiga (ou nenhuma) nao apaga a que ja ha.
+      const trocar = tem && (!antiga || aberto.latitude == null);
       return this.prisma.safetyEvent.update({
         where: { id: aberto.id },
-        data: { latitude: input.latitude, longitude: input.longitude, rideId: aberto.rideId ?? rideId },
+        data: { ...(trocar ? { ...posicao, metadata } : {}), rideId: aberto.rideId ?? rideId },
       });
     }
     return this.prisma.safetyEvent.create({
-      data: { userId, type: 'PANIC_BUTTON', latitude: input.latitude, longitude: input.longitude, rideId, metadata: { atualizadoEm: new Date().toISOString() } as never },
+      data: { userId, type: 'PANIC_BUTTON', ...posicao, rideId, metadata },
     });
   }
 
-  async posicaoSos(userId: string, id: string, input: { latitude: number; longitude: number }) {
+  async posicaoSos(userId: string, id: string, input: { latitude?: number; longitude?: number }) {
     const e = await this.prisma.safetyEvent.findUnique({ where: { id } });
     if (!e || e.userId !== userId) throw BusinessException.notFound('Alerta nao encontrado.');
     if (e.resolved) return { resolved: true };
+    if (input.latitude === undefined || input.longitude === undefined) return { resolved: false };
     await this.prisma.safetyEvent.update({
       where: { id },
       data: { latitude: input.latitude, longitude: input.longitude, metadata: { atualizadoEm: new Date().toISOString() } as never },
@@ -1037,6 +1044,7 @@ export class CentralService {
           updatedAt: (e.metadata as { atualizadoEm?: string } | null)?.atualizadoEm ?? e.createdAt,
           latitude: e.latitude,
           longitude: e.longitude,
+          staleLocation: (e.metadata as { posicaoAntiga?: boolean } | null)?.posicaoAntiga === true,
           resolved: e.resolved,
           note: (e.metadata as { resolucao?: string } | null)?.resolucao ?? null,
           who: { name: e.user.name, phone: e.user.phone, role: e.user.role },

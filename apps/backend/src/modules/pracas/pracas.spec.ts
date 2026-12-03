@@ -159,9 +159,14 @@ describe('Filtros por cidade', () => {
       pickupLat: { gte: caixa.latMin, lte: caixa.latMax },
       pickupLng: { gte: caixa.lngMin, lte: caixa.lngMax },
     });
+    const latitude = { gte: caixa.latMin, lte: caixa.latMax };
+    const longitude = { gte: caixa.lngMin, lte: caixa.lngMax };
     expect(await servico.ondeSos('teutonia-rs')).toEqual({
-      latitude: { gte: caixa.latMin, lte: caixa.latMax },
-      longitude: { gte: caixa.lngMin, lte: caixa.lngMax },
+      OR: [
+        { latitude, longitude },
+        { ride: { is: { pickupLat: latitude, pickupLng: longitude } } },
+        { latitude: null, rideId: null, user: { is: { driver: { is: { id: { in: [] } } } } } },
+      ],
     });
   });
 

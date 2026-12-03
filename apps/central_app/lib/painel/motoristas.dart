@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/theme/central_theme.dart';
 import '../widgets/ui.dart';
+import '../widgets/dinheiro.dart';
 import '../data/painel.dart';
 import 'cadastrar_motorista.dart';
 import 'carros.dart';
@@ -753,21 +754,19 @@ class _Financeiro extends StatefulWidget {
 
 class _FinanceiroState extends State<_Financeiro> {
   late String _modelo = widget.d.modelo;
-  late final _valor = TextEditingController(text: _valorInicial());
+  late final _percentual = TextEditingController(
+    text: widget.d.modelo == 'PERCENTUAL' ? widget.d.comissaoPercent?.toStringAsFixed(1).replaceAll('.', ',') ?? '' : '',
+  );
+  late final _valor = ControleDeDinheiro(switch (widget.d.modelo) {
+    'TAXA_FIXA' => widget.d.taxaFixaCents ?? 0,
+    'MENSALIDADE' => widget.d.mensalidadeCents ?? 0,
+    _ => 0,
+  });
   bool _salvando = false;
-
-  String _valorInicial() {
-    final d = widget.d;
-    return switch (d.modelo) {
-      'PERCENTUAL' => d.comissaoPercent?.toStringAsFixed(1).replaceAll('.', ',') ?? '',
-      'TAXA_FIXA' => d.taxaFixaCents == null ? '' : paraReais(d.taxaFixaCents!),
-      'MENSALIDADE' => d.mensalidadeCents == null ? '' : paraReais(d.mensalidadeCents!),
-      _ => '',
-    };
-  }
 
   @override
   void dispose() {
+    _percentual.dispose();
     _valor.dispose();
     super.dispose();
   }
@@ -775,15 +774,15 @@ class _FinanceiroState extends State<_Financeiro> {
   Future<void> _salvar() async {
     final dados = <String, dynamic>{'financeModel': _modelo};
     if (_modelo == 'PERCENTUAL') {
-      final v = double.tryParse(_valor.text.replaceAll(',', '.'));
+      final v = double.tryParse(_percentual.text.replaceAll(',', '.'));
       if (v == null || v < 0 || v > 100) {
         avisar(context, 'Comissão de 0 a 100%.', erro: true);
         return;
       }
       dados['commissionPercent'] = v;
     } else if (_modelo != 'PADRAO') {
-      final c = centavos(_valor.text);
-      if (c == null || c <= 0) {
+      final c = _valor.cents;
+      if (c <= 0) {
         avisar(context, 'Informe o valor em reais.', erro: true);
         return;
       }
@@ -819,17 +818,21 @@ class _FinanceiroState extends State<_Financeiro> {
           ],
           onChanged: (v) => setState(() {
             _modelo = v ?? 'PADRAO';
-            _valor.text = '';
+            _percentual.clear();
+            _valor.clear();
           }),
         ),
         if (_modelo != 'PADRAO') ...[
           const SizedBox(height: Spacing.sm),
-          TextField(
-            controller: _valor,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: AppText.body,
-            decoration: InputDecoration(labelText: rotulo),
-          ),
+          if (_modelo == 'PERCENTUAL')
+            TextField(
+              controller: _percentual,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: AppText.body,
+              decoration: InputDecoration(labelText: rotulo),
+            )
+          else
+            CampoDinheiro(controller: _valor, rotulo: rotulo),
         ],
         if (_modelo == 'MENSALIDADE')
           Padding(

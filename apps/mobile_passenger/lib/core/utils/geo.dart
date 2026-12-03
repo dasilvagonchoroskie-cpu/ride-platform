@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+/// Posicao que vai num SOS. [antiga] = ultima conhecida, nao a de agora.
+typedef PosicaoSos = ({Coords coords, bool antiga});
+
 /// Coordenada geografica simples (evita acoplar o dominio ao plugin de GPS).
 class Coords {
   const Coords(this.latitude, this.longitude);

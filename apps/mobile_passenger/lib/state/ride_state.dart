@@ -608,9 +608,9 @@ class RideState extends ChangeNotifier {
 
   String? sosId;
   Timer? _sosTimer;
-  Coords Function()? _posicaoSos;
+  PosicaoSos? Function()? _posicaoSos;
 
-  Future<bool> acionarSos(Coords Function() posicao) async {
+  Future<bool> acionarSos(PosicaoSos? Function() posicao) async {
     if (_repository.isDemo) {
       avisar('Modo demonstração: o SOS não foi enviado.');
       return false;
@@ -619,8 +619,11 @@ class RideState extends ChangeNotifier {
     final p = posicao();
     try {
       final r = await _repository.api.request('POST', '/safety/sos', body: {
-        'latitude': p.latitude,
-        'longitude': p.longitude,
+        if (p != null) ...{
+          'latitude': p.coords.latitude,
+          'longitude': p.coords.longitude,
+          if (p.antiga) 'posicaoAntiga': true,
+        },
         if (activeRide != null) 'rideId': activeRide!.id,
       }) as Map<String, dynamic>;
       sosId = r['id'] as String?;
@@ -630,7 +633,7 @@ class RideState extends ChangeNotifier {
       notifyListeners();
       return sosId != null;
     } on ApiException catch (e) {
-      avisar(e.message);
+      avisar('${e.isNetworkError ? 'Sem conexão.' : e.message} O SOS não foi enviado: ligue 190.');
       return false;
     } catch (_) {
       avisar('Sem conexão. O SOS não foi enviado: ligue 190.');
@@ -644,9 +647,10 @@ class RideState extends ChangeNotifier {
     if (id == null || posicao == null) return;
     final p = posicao();
     try {
+      // So a posicao de agora muda o mapa da Central. Sem ela, o pedido
+      // vazio serve para saber se o alerta ja foi encerrado.
       final r = await _repository.api.request('POST', '/safety/sos/$id/location', body: {
-        'latitude': p.latitude,
-        'longitude': p.longitude,
+        if (p != null && !p.antiga) ...{'latitude': p.coords.latitude, 'longitude': p.coords.longitude},
       }) as Map<String, dynamic>?;
       if (r?['resolved'] == true) {
         pararSos();

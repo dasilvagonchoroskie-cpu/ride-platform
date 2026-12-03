@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -60,6 +61,7 @@ Object? _resposta(String metodo, String caminho) {
       'performance': {'offers': 4, 'accepted': 3, 'acceptanceRate': 75, 'cancellations': 1, 'ratingAvg': 4.9},
     };
   }
+  if (caminho == '/api/safety/sos') return {'id': 'sos1', 'resolved': false};
   if (caminho == '/api/vehicles/me') {
     // Carro em uso, um guardado (liberado) e um novo esperando a Central.
     return [
@@ -84,6 +86,20 @@ Object? _resposta(String metodo, String caminho) {
     };
   }
   return null;
+}
+
+/// O aparelho de teste responde ao GPS: ligado, sem permissao e sem leitura.
+void _gpsDeTeste(WidgetTester tester) {
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel('flutter.baseflow.com/geolocator'),
+    (chamada) async => switch (chamada.method) {
+      'isLocationServiceEnabled' => true,
+      'checkPermission' => 0,
+      _ => null,
+    },
+  );
+  addTearDown(() => tester.binding.defaultBinaryMessenger
+      .setMockMethodCallHandler(const MethodChannel('flutter.baseflow.com/geolocator'), null));
 }
 
 MockClient _servidor() => MockClient((http.Request r) async {
@@ -284,6 +300,24 @@ void main() {
     await _abrir(tester, const SosScreen());
     expect(find.text('PÂNICO'), findsOneWidget);
     expect(find.text('190 Polícia'), findsOneWidget);
+  });
+
+  testWidgets('SOS sem localizacao: avisa na tela e manda sem inventar lugar', (tester) async {
+    _gpsDeTeste(tester);
+    final d = await _abrir(tester, const SosScreen());
+    expect(find.textContaining('o alerta vai sem o seu lugar'), findsOneWidget);
+    _pedidos.clear();
+    await tester.tap(find.text('PÂNICO'));
+    await tester.tap(find.text('PÂNICO'), warnIfMissed: false); // toque repetido
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    final envios = _pedidos.where((p) => p.$2 == '/api/safety/sos').toList();
+    expect(envios, hasLength(1));
+    expect(jsonDecode(envios.single.$3), isNot(contains('latitude')));
+    d.pararSos();
+    await tester.pump();
   });
 
   test('PIX Copia e Cola no padrao do Banco Central', () {

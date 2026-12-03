@@ -81,6 +81,30 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
   bool posicaoGuardada = false;
   bool get temPosicao => posicaoReal || posicaoGuardada;
 
+  /// A posicao da tela e so o centro da cidade do cadastro (veio do
+  /// servidor): serve para abrir o mapa, nunca para um socorro.
+  bool soCentroDaCidade = false;
+
+  /// O GPS parou no meio do uso.
+  bool gpsParou = false;
+
+  /// Quando o GPS deu a ultima leitura.
+  DateTime? posicaoLidaEm;
+
+  /// Posicao que pode ir num SOS: nunca o ponto padrao nem o centro da
+  /// cidade. Mandar o socorro para um lugar inventado e pior que dizer que
+  /// nao ha localizacao.
+  PosicaoSos? get posicaoSos {
+    if (posicaoReal) {
+      // Sem o GPS ligado direto (motorista indisponivel), a leitura envelhece.
+      final lida = posicaoLidaEm;
+      final parada = _gps == null && (lida == null || DateTime.now().difference(lida) > const Duration(minutes: 1));
+      return (coords: position, antiga: locationDenied || gpsParou || parada);
+    }
+    if (posicaoGuardada && !soCentroDaCidade) return (coords: position, antiga: true);
+    return null;
+  }
+
   /// Sobe quando o GPS de verdade chega depois de o mapa abrir na posicao
   /// guardada: o mapa vai ate o lugar certo.
   int recentrarMapa = 0;
@@ -435,6 +459,9 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
     position = c;
     positionAccuracy = precisao;
     posicaoReal = true;
+    posicaoLidaEm = DateTime.now();
+    gpsParou = false;
+    soCentroDaCidade = false;
     Medida.marcar('gps');
     if (eraGuardada) recentrarMapa++;
     _guardarPosicao(c);
@@ -466,6 +493,7 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
       if (m is Map && m['latitude'] is num && m['longitude'] is num) {
         position = Coords((m['latitude'] as num).toDouble(), (m['longitude'] as num).toDouble());
         posicaoGuardada = true;
+        soCentroDaCidade = k == 'praca';
         Medida.marcar('posicao-do-servidor');
         notifyListeners();
         return;
@@ -480,6 +508,7 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
       final m = jsonDecode(raw) as Map<String, dynamic>;
       position = Coords((m['lat'] as num).toDouble(), (m['lng'] as num).toDouble());
       posicaoGuardada = true;
+      soCentroDaCidade = false;
     } catch (_) {
       // Copia corrompida: espera o GPS.
     }
@@ -531,6 +560,10 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
   /// Abre a corrida manual ja com "cheguei" no lugar onde o motorista esta;
   /// a tela da corrida assume (falta so deslizar "Iniciar viagem").
   Future<void> lancarCorridaManual({required String contato, String? nome}) async {
+    if (!posicaoReal) {
+      // O embarque da corrida manual define o preco: so com o GPS de agora.
+      throw ApiException('SEM_GPS', 'Aguarde o GPS achar onde você está para lançar a corrida.');
+    }
     final p = position;
     await _client.request('POST', '/driver/manual-rides', body: {
       'contato': contato.trim(),
@@ -1395,6 +1428,8 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
 
       _gps?.cancel();
       _gps = Geolocator.getPositionStream(locationSettings: _configuracaoDoGps()).listen((p) {
+        gpsParou = false;
+        posicaoLidaEm = DateTime.now();
         final bruto = Coords(p.latitude, p.longitude);
         final mudou = _filtroGps.adicionar(bruto,
             precisao: p.accuracy, rumoDoGps: p.heading, velocidade: p.speed, em: p.timestamp);
@@ -1410,6 +1445,7 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
         if (mudou || girou) notifyListeners();
         _talvezMandarPosicao(p);
       }, onError: (_) {
+        gpsParou = true;
         // Um erro isolado do stream nao para o motorista: o servico nativo
         // (CorridasService) segue mandando a posicao, inclusive a cada 45 s
         // com o motorista parado, e o app volta a escutar na proxima
@@ -1504,7 +1540,9 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
       // A posicao agora vem do GPS de verdade (_iniciarGps); em modo
       // demonstracao (sem GPS disponivel ou sem API), mantem o pequeno
       // passeio aleatorio para o mapa nao ficar parado na tela.
-      if (!AppConfig.hasApi || locationDenied) {
+      // So na demonstracao. Com o servidor ligado, inventar movimento com a
+      // localizacao desligada mandava lugar falso no taximetro e no SOS.
+      if (!AppConfig.hasApi) {
         position = Coords(
           position.latitude + (DateTime.now().millisecond % 7 - 3) * 0.00008,
           position.longitude + (DateTime.now().microsecond % 7 - 3) * 0.00008,
@@ -2028,37 +2066,77 @@ class DriverState extends ChangeNotifier with WidgetsBindingObserver {
   String? sosId;
   Timer? _sosTimer;
 
-  /// Envia o SOS com a posicao atual e continua mandando a posicao a cada
-  /// 10 s ate a Central encerrar o alerta.
+  bool _lendoParaSos = false;
+
+  /// Na hora do SOS: o GPS esta ligado? Rapido, para nao segurar o alerta.
+  Future<void> conferirGps() async {
+    try {
+      final ligado = await Geolocator.isLocationServiceEnabled().timeout(const Duration(seconds: 1));
+      if (!ligado && !gpsParou) {
+        gpsParou = true;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Sem resposta do aparelho: segue com o que ja se sabe.
+    }
+  }
+
+  /// Sem posicao de agora: tenta ler, sem segurar o alerta.
+  Future<void> _lerParaSos() async {
+    if (_lendoParaSos || posicaoSos?.antiga == false) return;
+    _lendoParaSos = true;
+    try {
+      final p = await Geolocator.getCurrentPosition().timeout(const Duration(seconds: 15));
+      locationDenied = false;
+      _usarLeituraDoGps(Coords(p.latitude, p.longitude), p.accuracy);
+      notifyListeners();
+    } catch (_) {
+      // Sem sinal: a proxima remessa tenta de novo.
+    } finally {
+      _lendoParaSos = false;
+    }
+  }
+
+  /// Envia o SOS (com a posicao, se houver) e a cada 10 s manda a posicao de
+  /// agora e pergunta se a Central ja encerrou o alerta.
   Future<bool> acionarSos() async {
     if (!AppConfig.hasApi) return false;
+    await conferirGps();
+    final p = posicaoSos;
+    unawaited(_lerParaSos());
     try {
       final r = await _client.request('POST', '/safety/sos', body: {
-        'latitude': position.latitude,
-        'longitude': position.longitude,
+        if (p != null) ...{
+          'latitude': p.coords.latitude,
+          'longitude': p.coords.longitude,
+          if (p.antiga) 'posicaoAntiga': true,
+        },
         if (activeRide != null) 'rideId': activeRide!.offer.id,
       }) as Map<String, dynamic>;
       sosId = r['id'] as String?;
       _sosTimer?.cancel();
-      _sosTimer = Timer.periodic(const Duration(seconds: 10), (_) => _posicaoSos());
+      _sosTimer = Timer.periodic(const Duration(seconds: 10), (_) => _remessaSos());
       notifyListeners();
       return sosId != null;
     } on ApiException catch (e) {
-      _avisar(e.message);
+      _avisar('${e.isNetworkError ? 'Sem conexão.' : e.message} O SOS não foi enviado: ligue 190.');
       return false;
     } catch (_) {
-      _avisar('Sem conexão: ligue 190 se precisar.');
+      _avisar('Sem conexão. O SOS não foi enviado: ligue 190.');
       return false;
     }
   }
 
-  Future<void> _posicaoSos() async {
+  Future<void> _remessaSos() async {
     final id = sosId;
     if (id == null) return;
+    unawaited(_lerParaSos());
+    final p = posicaoSos;
     try {
+      // So a posicao de agora muda o mapa da Central. Sem ela, o pedido
+      // vazio serve para saber se o alerta ja foi encerrado.
       final r = await _client.request('POST', '/safety/sos/$id/location', body: {
-        'latitude': position.latitude,
-        'longitude': position.longitude,
+        if (p != null && !p.antiga) ...{'latitude': p.coords.latitude, 'longitude': p.coords.longitude},
       }) as Map<String, dynamic>;
       if (r['resolved'] == true) {
         pararSos();

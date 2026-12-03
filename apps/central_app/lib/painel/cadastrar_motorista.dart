@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api/api_client.dart';
 import '../core/theme/central_theme.dart';
+import '../widgets/dinheiro.dart';
 import 'comuns.dart';
 import 'foto.dart';
 import 'painel_state.dart';
@@ -93,7 +94,7 @@ class _CadastrarMotoristaTelaState extends State<CadastrarMotoristaTela> {
   final _ano = TextEditingController();
   final _cor = TextEditingController();
   final _placa = TextEditingController();
-  final _saldo = TextEditingController();
+  final _saldo = ControleDeDinheiro();
   String _categoria = 'B';
   TipoDeVeiculo _tipo = TipoDeVeiculo.carro;
   bool _aprovar = true;
@@ -139,12 +140,6 @@ class _CadastrarMotoristaTelaState extends State<CadastrarMotoristaTela> {
     return null;
   }
 
-  int _centavos(String texto) {
-    final limpo = texto.trim().replaceAll('.', '').replaceAll(',', '.');
-    final v = double.tryParse(limpo);
-    return v == null || v <= 0 ? 0 : (v * 100).round();
-  }
-
   Future<void> _cadastrar() async {
     final problema = _problema();
     setState(() => _erro = problema);
@@ -172,7 +167,7 @@ class _CadastrarMotoristaTelaState extends State<CadastrarMotoristaTela> {
         },
         'aprovar': _aprovar,
       });
-      final saldo = _centavos(_saldo.text);
+      final saldo = _saldo.cents;
       if (saldo > 0) await api.creditarCarteira(r.id, saldo, 'Saldo inicial no cadastro pela Central');
       // A foto vai depois do cadastro: se falhar, o cadastro ja esta feito e
       // a foto pode ser posta no cadastro do motorista.
@@ -317,7 +312,10 @@ class _CadastrarMotoristaTelaState extends State<CadastrarMotoristaTela> {
             _campo('Cor', _cor, maiusculas: TextCapitalization.words),
             _campo('Placa', _placa, dica: 'ABC1D23', maiusculas: TextCapitalization.characters),
             _titulo('Carteira'),
-            _campo('Saldo inicial em R\$ (opcional)', _saldo, dica: 'Ex.: 50,00', teclado: const TextInputType.numberWithOptions(decimal: true)),
+            Padding(
+              padding: const EdgeInsets.only(bottom: Spacing.md),
+              child: CampoDinheiro(controller: _saldo, rotulo: 'Saldo inicial em R\$ (opcional)'),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _aprovar,

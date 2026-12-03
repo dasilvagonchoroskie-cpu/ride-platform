@@ -360,11 +360,13 @@ void main() {
     await _tocar(tester, find.text('Conforto'));
     expect(find.byType(SwitchListTile), findsNothing, reason: 'ligar e desligar categoria e da matriz');
     await _tocar(tester, find.text('Salvar Conforto nesta cidade'));
+    await _tocar(tester, find.text('Confirmar'));
     expect(s.pedidos.single, startsWith('PUT /api/admin/tariffs/categoria/CONFORTO '));
 
     s.chaves = {'precos': false, 'distancia': false, 'codigoEmbarque': false};
     s.recusar = 403;
     await _tocar(tester, find.text('Salvar Conforto nesta cidade'));
+    await _tocar(tester, find.text('Confirmar'));
     expect(find.text('Preços: a matriz não liberou para a sua cidade.'), findsOneWidget);
     expect(painel.filialPode.precos, isFalse);
     expect(tester.takeException(), isNull);

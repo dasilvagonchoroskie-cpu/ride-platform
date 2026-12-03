@@ -58,6 +58,48 @@ class AppState extends ChangeNotifier {
   /// Ja da para abrir o mapa.
   bool get temPosicao => localizacaoReal || posicaoGuardada || centroDaCidade;
 
+  /// O GPS parou no meio do uso: a ultima leitura ja nao e a de agora.
+  bool gpsParou = false;
+
+  /// Posicao que pode ir num SOS. Nunca o centro da cidade nem o ponto
+  /// padrao: mandar o socorro para um lugar inventado e pior que dizer
+  /// que nao ha localizacao.
+  PosicaoSos? get posicaoSos {
+    if (localizacaoReal) return (coords: coords, antiga: gpsParou);
+    if (posicaoGuardada) return (coords: coords, antiga: true);
+    return null;
+  }
+
+  /// Na hora do SOS: o GPS esta ligado? Rapido, para nao segurar o alerta.
+  Future<void> conferirGps() async {
+    try {
+      final ligado = await Geolocator.isLocationServiceEnabled().timeout(const Duration(seconds: 1));
+      if (!ligado && !gpsParou) {
+        gpsParou = true;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Sem resposta do aparelho: segue com o que ja se sabe.
+    }
+  }
+
+  bool _lendoParaSos = false;
+
+  /// Tenta uma leitura nova (sem segurar o SOS; a proxima remessa leva).
+  Future<void> lerPosicaoParaSos() async {
+    if (_lendoParaSos) return;
+    _lendoParaSos = true;
+    try {
+      if (!localizacaoReal) {
+        await atualizarLocalizacao();
+      } else if (gpsParou) {
+        await _lerGps();
+      }
+    } finally {
+      _lendoParaSos = false;
+    }
+  }
+
   /// Margem de erro da melhor leitura ate agora.
   double? accuracyMeters;
 
@@ -196,6 +238,7 @@ class AppState extends ChangeNotifier {
     coords = c;
     accuracyMeters = precisao;
     localizacaoReal = true;
+    gpsParou = false;
     centroDaCidade = false;
     Medida.marcar('gps');
     _guardarPosicao(c);
@@ -333,13 +376,17 @@ class AppState extends ChangeNotifier {
       _vigia = Geolocator.getPositionStream(
         locationSettings: _fused(LocationAccuracy.best, distanceFilter: 3, segundos: 2),
       ).listen((position) {
+        gpsParou = false;
         final mudou = _filtroGps.adicionar(Coords(position.latitude, position.longitude),
             precisao: position.accuracy, velocidade: position.speed, em: position.timestamp);
         final filtrada = _filtroGps.posicao;
         if (filtrada == null || (!mudou && localizacaoReal)) return;
         _usarLeitura(filtrada, _filtroGps.precisao ?? position.accuracy);
         notifyListeners();
-      }, onError: (_) {});
+      }, onError: (_) {
+        gpsParou = true;
+        notifyListeners();
+      });
     } catch (_) {
       // Sem GPS continuo o aplicativo segue com a leitura unica.
     }

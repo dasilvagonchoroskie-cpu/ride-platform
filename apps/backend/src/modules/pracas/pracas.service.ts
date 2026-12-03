@@ -154,13 +154,25 @@ export class PracasService {
     return { pickupLat: { gte: c.latMin, lte: c.latMax }, pickupLng: { gte: c.lngMin, lte: c.lngMax } };
   }
 
-  /** Filtro dos alertas de SOS da praca (pela posicao do alerta). */
+  /**
+   * Filtro dos alertas de SOS da praca: onde a pessoa esta OU a corrida que
+   * embarcou na cidade. Sem posicao e sem corrida, o do motorista da cidade.
+   */
   async ondeSos(praca: string | null): Promise<Prisma.SafetyEventWhereInput> {
     if (!praca) return {};
     const p = await this.buscar(praca);
     if (!p) return { id: { in: [] } };
     const c = caixaDaPraca(p);
-    return { latitude: { gte: c.latMin, lte: c.latMax }, longitude: { gte: c.lngMin, lte: c.lngMax } };
+    const lat = { gte: c.latMin, lte: c.latMax };
+    const lng = { gte: c.lngMin, lte: c.lngMax };
+    const motoristas = await this.idsDeMotoristas(praca);
+    return {
+      OR: [
+        { latitude: lat, longitude: lng },
+        { ride: { is: { pickupLat: lat, pickupLng: lng } } },
+        { latitude: null, rideId: null, user: { is: { driver: { is: { id: { in: motoristas ?? [] } } } } } },
+      ],
+    };
   }
 
   /** Praca de cada motorista: a escolhida no cadastro ou, sem ela, onde ele esta. */

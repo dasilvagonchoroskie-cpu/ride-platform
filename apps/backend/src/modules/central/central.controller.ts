@@ -279,14 +279,40 @@ export class AdminCentralController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodValidationPipe(z.object({ note: z.string().trim().max(300).default('') }))) body: { note: string },
   ) {
-    const e = await this.prisma.safetyEvent.findUnique({ where: { id }, select: { latitude: true, longitude: true } });
-    // Sem localizacao o alerta nao e de nenhuma cidade: so o dono encerra.
-    const ponto =
-      e?.latitude != null && e.longitude != null ? { latitude: e.latitude, longitude: e.longitude } : null;
-    await this.pracas.exigirAcesso(user, ponto ? ((await this.pracas.doPonto(ponto))?.id ?? null) : null);
+    // A filial encerra o que ela ve (mesma regra da lista). Alerta que nao e
+    // de nenhuma cidade fica so com o dono.
+    const escopo = await this.pracas.escopoDe(user.id);
+    if (escopo) {
+      const visivel = await this.prisma.safetyEvent.findFirst({
+        where: { id, ...(await this.pracas.ondeSos(escopo)) },
+        select: { id: true },
+      });
+      await this.pracas.exigirAcesso(user, visivel ? escopo : null);
+    }
     return this.central.resolverSos(user.id, id, body.note);
   }
 }
+
+/**
+ * O socorro nunca pode falhar por falta de GPS: a posicao e opcional (as duas
+ * ou nenhuma). [posicaoAntiga]: e a ultima conhecida, nao a de agora.
+ */
+export const sosSchema = coordsSchema
+  .partial()
+  .extend({ rideId: z.string().uuid().optional(), posicaoAntiga: z.boolean().optional() })
+  .refine((b) => (b.latitude === undefined) === (b.longitude === undefined), {
+    message: 'Mande latitude e longitude juntas.',
+  });
+
+/**
+ * Enquanto o alerta esta aberto o app pergunta se ja foi encerrado. Sem
+ * posicao de agora ele manda vazio: nada e alterado no mapa da Central.
+ */
+export const posicaoSosSchema = coordsSchema
+  .partial()
+  .refine((b) => (b.latitude === undefined) === (b.longitude === undefined), {
+    message: 'Mande latitude e longitude juntas.',
+  });
 
 /** SOS: qualquer pessoa logada (passageiro ou motorista) pode acionar. */
 @ApiTags('Seguranca')
@@ -296,11 +322,11 @@ export class SafetyController {
   constructor(private readonly central: CentralService) {}
 
   @Post('sos')
-  @ApiOperation({ summary: 'Aciona o SOS com a posicao atual' })
+  @ApiOperation({ summary: 'Aciona o SOS (com a posicao, se o aparelho tiver uma)' })
   sos(
     @CurrentUser('id') userId: string,
-    @Body(new ZodValidationPipe(coordsSchema.extend({ rideId: z.string().uuid().optional() })))
-    body: { latitude: number; longitude: number; rideId?: string },
+    @Body(new ZodValidationPipe(sosSchema))
+    body: { latitude?: number; longitude?: number; rideId?: string; posicaoAntiga?: boolean },
   ) {
     return this.central.acionarSos(userId, body);
   }
@@ -310,7 +336,7 @@ export class SafetyController {
   posicao(
     @CurrentUser('id') userId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body(new ZodValidationPipe(coordsSchema)) body: { latitude: number; longitude: number },
+    @Body(new ZodValidationPipe(posicaoSosSchema)) body: { latitude?: number; longitude?: number },
   ) {
     return this.central.posicaoSos(userId, id, body);
   }

@@ -62,7 +62,11 @@ class _AlertasState extends State<Alertas> {
             child: ListTile(
               leading: const Icon(Icons.sos, color: AppColors.danger, size: 32),
               title: Text('${a.papelNome}: ${a.quem}', style: AppText.bodyStrong),
-              subtitle: Text('Desde ${dataHora(a.criadoEm)}${a.corridaCodigo == null ? '' : ' · corrida ${a.corridaCodigo}'}', style: AppText.caption),
+              subtitle: Text(
+                'Desde ${dataHora(a.criadoEm)}${a.corridaCodigo == null ? '' : ' · corrida ${a.corridaCodigo}'}'
+                '${a.posicao == null ? ' · SEM localização' : (a.posicaoAntiga ? ' · posição antiga' : '')}',
+                style: AppText.caption,
+              ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => abrirSos(context, a),
             ),
@@ -184,7 +188,11 @@ class _TelaSosState extends State<TelaSos> {
           SizedBox(
             height: 260,
             child: pos == null
-                ? const Aviso(texto: 'Sem posição do aparelho.')
+                ? Aviso(
+                    texto: a.embarque == null
+                        ? 'Sem localização: o aparelho não informou onde a pessoa está. Ligue para ela.'
+                        : 'Sem localização do aparelho. Ligue para a pessoa; a corrida começou em: ${a.embarque}',
+                  )
                 : _google
                 ? gm.GoogleMap(
                     initialCameraPosition: gm.CameraPosition(target: gm.LatLng(pos.latitude, pos.longitude), zoom: 16),
@@ -228,7 +236,19 @@ class _TelaSosState extends State<TelaSos> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Posição atualizada às ${dataHora(a.atualizadoEm)}', style: AppText.caption.copyWith(color: AppColors.textMuted)),
+                if (pos != null && a.posicaoAntiga)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Spacing.xs),
+                    child: Text(
+                      'Atenção: é a última posição conhecida e pode estar desatualizada. Ligue para confirmar onde a pessoa está.',
+                      style: AppText.bodyStrong.copyWith(color: AppColors.danger),
+                    ),
+                  ),
+                if (pos != null)
+                  Text(
+                    '${a.posicaoAntiga ? 'Recebida' : 'Posição atualizada'} às ${dataHora(a.atualizadoEm)}',
+                    style: AppText.caption.copyWith(color: AppColors.textMuted),
+                  ),
                 if (pos != null)
                   TextButton.icon(
                     onPressed: () => Alarme.mapa(pos.latitude, pos.longitude),

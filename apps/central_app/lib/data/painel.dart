@@ -1349,6 +1349,7 @@ class AlertaSos {
     required this.veiculo,
     required this.resolvido,
     required this.nota,
+    this.posicaoAntiga = false,
   });
 
   final String id;
@@ -1356,6 +1357,9 @@ class AlertaSos {
   final String? telefone;
   final String papel;
   final Coords? posicao;
+
+  /// [posicao] e a ultima conhecida do aparelho, nao a do momento do SOS.
+  final bool posicaoAntiga;
   final DateTime? criadoEm;
   final DateTime? atualizadoEm;
   final List<ContatoSos> contatos;
@@ -1384,6 +1388,7 @@ class AlertaSos {
       telefone: w['phone'] as String?,
       papel: _txt(w['role'], 'PASSENGER'),
       posicao: lat != null && lng != null ? Coords(lat, lng) : null,
+      posicaoAntiga: j['staleLocation'] == true,
       criadoEm: _data(j['createdAt']),
       atualizadoEm: _data(j['updatedAt']),
       contatos: [
