@@ -44,6 +44,8 @@ COPY --from=builder /app/apps/backend/dist ./apps/backend/dist
 COPY --from=proddeps /app/apps/backend/node_modules ./apps/backend/node_modules
 COPY --from=builder /app/apps/backend/prisma ./apps/backend/prisma
 COPY --from=builder /app/apps/backend/package.json ./apps/backend/package.json
+# O programa roda como "node": arquivo trazido sem leitura para os demais (umask do servidor) não pode derrubar a API.
+RUN chmod -R a+rX ./packages/shared ./apps/backend/dist ./apps/backend/prisma ./apps/backend/package.json
 
 WORKDIR /app/apps/backend
 USER node
