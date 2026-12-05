@@ -415,15 +415,18 @@ Future<void> _cancelar(BuildContext context, DriverState d) async {
     context: context,
     backgroundColor: AppColors.surface,
     isScrollControlled: true,
-    builder: (ctx) => SafeArea(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(padding: EdgeInsets.all(Spacing.lg), child: Text('Por que vai cancelar?', style: AppText.heading)),
-            for (final m in motivos) ListTile(title: Text(m), onTap: () => Navigator.of(ctx).pop(m)),
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Voltar')),
-          ],
+    builder: (ctx) => _SoDestaCorrida(
+      d: d,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(padding: EdgeInsets.all(Spacing.lg), child: Text('Por que vai cancelar?', style: AppText.heading)),
+              for (final m in motivos) ListTile(title: Text(m), onTap: () => Navigator.of(ctx).pop(m)),
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Voltar')),
+            ],
+          ),
         ),
       ),
     ),
@@ -860,7 +863,10 @@ Future<void> pedirCodigoDaParada(BuildContext context, DriverState d, ParadaDaCo
   var enviando = false;
   await showDialog<void>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
+    builder: (_) => _SoDestaCorrida(
+      d: d,
+      fase: RidePhase.inProgress,
+      child: StatefulBuilder(
       builder: (ctx, setState) {
         Future<void> confirmar() async {
           if (enviando) return;
@@ -868,7 +874,7 @@ Future<void> pedirCodigoDaParada(BuildContext context, DriverState d, ParadaDaCo
           final ok = await d.entregarParada(parada.sequencia, campo.text.trim());
           if (!ctx.mounted) return;
           if (ok) {
-            Navigator.of(ctx).pop();
+            _fecharJanela(ctx);
           } else {
             setState(() => enviando = false);
           }
@@ -903,7 +909,7 @@ Future<void> pedirCodigoDaParada(BuildContext context, DriverState d, ParadaDaCo
           ],
         );
       },
-    ),
+    )),
   );
 }
 
@@ -914,7 +920,10 @@ Future<void> pedirCodigoDaEntrega(BuildContext context, DriverState d) async {
   var enviando = false;
   await showDialog<void>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
+    builder: (_) => _SoDestaCorrida(
+      d: d,
+      fase: RidePhase.inProgress,
+      child: StatefulBuilder(
       builder: (ctx, setState) {
         Future<void> confirmar() async {
           if (enviando) return;
@@ -922,7 +931,7 @@ Future<void> pedirCodigoDaEntrega(BuildContext context, DriverState d) async {
           final ok = await d.finishRide(codigoEntrega: campo.text.trim());
           if (!ctx.mounted) return;
           if (ok) {
-            Navigator.of(ctx).pop();
+            _fecharJanela(ctx);
           } else {
             setState(() => enviando = false);
           }
@@ -957,8 +966,74 @@ Future<void> pedirCodigoDaEntrega(BuildContext context, DriverState d) async {
           ],
         );
       },
-    ),
+    )),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Janelas que so valem para a corrida em que abriram
+// ---------------------------------------------------------------------------
+
+/// Fecha a janela se ela ainda for a da frente (a guarda abaixo pode ter
+/// fechado antes: um segundo pop levaria a tela de tras junto).
+void _fecharJanela(BuildContext context) {
+  if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop();
+}
+
+/// Fecha a janela sozinha quando a corrida dela acaba, muda ou sai da etapa.
+/// Sem isto, a janela do codigo de uma corrida cancelada ficava por cima da
+/// corrida seguinte e travava o "Cheguei ao local" (Evandro, 05/12/2026).
+class _SoDestaCorrida extends StatefulWidget {
+  const _SoDestaCorrida({required this.d, this.fase, required this.child});
+
+  final DriverState d;
+  /// null: vale em qualquer etapa da mesma corrida.
+  final RidePhase? fase;
+  final Widget child;
+
+  @override
+  State<_SoDestaCorrida> createState() => _SoDestaCorridaState();
+}
+
+class _SoDestaCorridaState extends State<_SoDestaCorrida> {
+  String? _corrida;
+  ModalRoute<dynamic>? _janela;
+
+  @override
+  void initState() {
+    super.initState();
+    _corrida = widget.d.activeRide?.offer.id;
+    widget.d.addListener(_conferir);
+    // A corrida pode ter mudado entre o pedido da janela e ela aparecer.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _conferir());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _janela = ModalRoute.of(context);
+  }
+
+  @override
+  void dispose() {
+    widget.d.removeListener(_conferir);
+    super.dispose();
+  }
+
+  bool get _valendo {
+    final r = widget.d.activeRide;
+    return r != null && r.offer.id == _corrida && (widget.fase == null || r.phase == widget.fase);
+  }
+
+  void _conferir() {
+    if (!mounted || _valendo) return;
+    widget.d.removeListener(_conferir);
+    final janela = _janela;
+    if (janela != null && janela.isActive) janela.navigator?.removeRoute(janela);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 // ---------------------------------------------------------------------------
@@ -970,7 +1045,7 @@ Future<void> pedirCodigoDaEntrega(BuildContext context, DriverState d) async {
 Future<void> pedirCodigoDeEmbarque(BuildContext context, DriverState d) => showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _CodigoDeEmbarque(d: d),
+      builder: (_) => _SoDestaCorrida(d: d, fase: RidePhase.waitingPassenger, child: _CodigoDeEmbarque(d: d)),
     );
 
 class _CodigoDeEmbarque extends StatefulWidget {
@@ -1008,7 +1083,7 @@ class _CodigoDeEmbarqueState extends State<_CodigoDeEmbarque> {
     if (!mounted) return;
     // Comecou, ou a corrida mudou (cancelada, por exemplo): fecha a janela.
     if (r == InicioDaViagem.iniciou || widget.d.activeRide?.phase != RidePhase.waitingPassenger) {
-      Navigator.of(context).pop();
+      _fecharJanela(context);
       return;
     }
     setState(() {

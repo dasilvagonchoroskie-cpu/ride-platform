@@ -37,6 +37,8 @@ const _oferta = RideOffer(
 class _Servidor {
   bool pede = true;
   bool semRede = false;
+  bool cancelada = false;
+  final cancelamentos = <String>[];
   String status = 'DRIVER_WAITING';
   final enviados = <Map<String, dynamic>>[];
 
@@ -57,7 +59,9 @@ class _Servidor {
           status = 'IN_PROGRESS';
           return responder(200, {'success': true, 'data': {}});
         }
+        if (r.url.path.endsWith('/cancel')) cancelamentos.add(r.url.path);
         if (r.url.path == '/api/driver/rides/current') {
+          if (cancelada) return responder(200, {'success': true, 'data': {'ride': null}});
           return responder(200, {'success': true, 'data': {'ride': {'id': 'r1', 'status': status}}});
         }
         return responder(200, {'success': true, 'data': {}});
@@ -155,6 +159,115 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(campo, findsNothing);
     expect(d.activeRide!.phase, RidePhase.inProgress);
+    await tester.runAsync(d.logout);
+  });
+
+  // Evandro, 05/12/2026: a janela do codigo de uma corrida cancelada ficava
+  // por cima da corrida seguinte e travava o "Cheguei ao local".
+  Future<void> abrir(WidgetTester tester, DriverState d, Widget Function(BuildContext) tela) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<DriverState>.value(value: d, child: MaterialApp(home: Builder(builder: tela))),
+    );
+  }
+
+  Future<void> girar(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Widget telaDeTras(Future<void> Function(BuildContext) aoTocar) => Builder(
+        builder: (context) => Scaffold(body: TextButton(onPressed: () => aoTocar(context), child: const Text('abrir'))),
+      );
+
+  testWidgets('corrida cancelada: a janela do código fecha sozinha e a tela continua', (tester) async {
+    final s = _Servidor();
+    final d = _motorista(s);
+    await abrir(tester, d, (_) => telaDeTras((c) => pedirCodigoDeEmbarque(c, d)));
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Código de embarque'), findsOneWidget);
+
+    s.cancelada = true;
+    await tester.runAsync(d.conferirCorrida);
+    await girar(tester);
+
+    expect(d.activeRide, isNull);
+    expect(find.text('Código de embarque'), findsNothing);
+    expect(find.text('abrir'), findsOneWidget);
+    await tester.runAsync(d.logout);
+  });
+
+  testWidgets('iniciou: fecha só a janela, nunca a tela de trás', (tester) async {
+    final s = _Servidor();
+    final d = _motorista(s);
+    await abrir(
+      tester,
+      d,
+      (_) => telaDeTras((c) => Navigator.of(c).push(MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              body: Builder(
+                builder: (c2) => TextButton(onPressed: () => pedirCodigoDeEmbarque(c2, d), child: const Text('pedir')),
+              ),
+            ),
+          ))),
+    );
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('pedir'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('campo-codigo-embarque')), '4821');
+    // Dois toques seguidos no botao.
+    await tester.tap(find.text('Iniciar viagem'));
+    await tester.tap(find.text('Iniciar viagem'), warnIfMissed: false);
+    await girar(tester);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.byKey(const ValueKey('campo-codigo-embarque')), findsNothing);
+    expect(find.text('pedir'), findsOneWidget);
+    expect(s.enviados.length, 1);
+    await tester.runAsync(d.logout);
+  });
+
+  testWidgets('corrida cancelada: a janela do código da entrega também fecha', (tester) async {
+    final s = _Servidor();
+    final d = _motorista(s)
+      ..activeRide = const DriverRide(offer: _oferta, phase: RidePhase.inProgress, startedAt: '2026-11-27T13:00:00.000Z');
+    await abrir(tester, d, (_) => telaDeTras((c) => pedirCodigoDaEntrega(c, d)));
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Código da entrega'), findsOneWidget);
+
+    s.cancelada = true;
+    await tester.runAsync(d.conferirCorrida);
+    await girar(tester);
+
+    expect(find.text('Código da entrega'), findsNothing);
+    expect(find.text('abrir'), findsOneWidget);
+    await tester.runAsync(d.logout);
+  });
+
+  testWidgets('corrida cancelada: a janela "Por que vai cancelar?" fecha e nada é cancelado', (tester) async {
+    final s = _Servidor();
+    final d = _motorista(s);
+    await abrir(tester, d, (_) => const RideScreen());
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.ensureVisible(find.text('Cancelar corrida'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Cancelar corrida'));
+    await girar(tester);
+    expect(find.text('Por que vai cancelar?'), findsOneWidget);
+
+    s.cancelada = true;
+    await tester.runAsync(d.conferirCorrida);
+    await girar(tester);
+
+    expect(find.text('Por que vai cancelar?'), findsNothing);
+    expect(s.cancelamentos, isEmpty);
     await tester.runAsync(d.logout);
   });
 }
