@@ -4,6 +4,11 @@ Atualizado em 19/11/2026 (horário de Brasília). Lista única do que falta. Ao 
 e a data; ao surgir um novo, acrescentar na seção certa. Detalhes técnicos de cada item estão no arquivo-mestre
 (`PROJETO-crm-fortaleza-move.md`) e no `CLAUDE.md`.
 
+## 05/12/2026 — publicação e conexão do WhatsApp
+- [x] 05/12: publicação falhava quando o servidor trazia arquivos sem leitura para o usuário do programa; a imagem agora garante a leitura (CRM e API). Ensaiar a imagem em um contêiner separado antes de publicar.
+- [x] 05/12: WhatsApp em "Reconectando…": a versão do WhatsApp Web passa a ser pedida primeiro ao próprio WhatsApp; a versão embutida na biblioteca não é mais usada como se fosse atual.
+- [ ] CRM avisar a equipe (notificação) quando o WhatsApp ficar muito tempo sem conectar.
+
 ## 26/11/2026 — reserva por demora e informações oficiais (2.1.0-rc.12)
 - [x] 26/11: se o Flash passar de 25 s ou a rede cair, a resposta sai pelo Flash-Lite (antes a reserva só cobria erro devolvido pelo serviço).
 - [x] 26/11: informações oficiais da IA preenchidas no servidor com as respostas do dono (só Goiatuba no começo, ainda sem operar, equipe das 8h às 19h, sem link do app, dinheiro/cartão/Pix). Texto anterior em `data/informacoes-ia-antes-2026-11-26.json`.

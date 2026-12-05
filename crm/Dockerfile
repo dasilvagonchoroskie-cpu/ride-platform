@@ -20,7 +20,9 @@ WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /opt/wa-lib /opt/wa-lib
 COPY . .
-RUN rm -rf data test && mkdir -p data && chown -R node:node /app/data
+# O programa roda como "node": arquivo trazido sem leitura para os demais (umask do servidor) não pode derrubar o CRM.
+RUN rm -rf data test && mkdir -p data && chown -R node:node /app/data \
+  && find /app /opt/wa-lib -name node_modules -prune -o ! -perm -o+r -exec chmod a+rX {} +
 USER node
 EXPOSE 3000
 CMD ["node", "start.js"]

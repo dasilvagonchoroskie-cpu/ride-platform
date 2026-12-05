@@ -50,12 +50,27 @@ function normalizarBiblioteca(mod) {
     DisconnectReason: pegar('DisconnectReason') || { loggedOut: 401, restartRequired: 515, connectionReplaced: 440 },
     Browsers: pegar('Browsers'),
     downloadMediaMessage: pegar('downloadMediaMessage'),
-    fetchLatestBaileysVersion: pegar('fetchLatestBaileysVersion')
+    fetchLatestBaileysVersion: pegar('fetchLatestBaileysVersion'),
+    fetchLatestWaWebVersion: pegar('fetchLatestWaWebVersion')
   };
   if (typeof lib.makeWASocket !== 'function' || typeof lib.useMultiFileAuthState !== 'function') {
     throw new Error('A biblioteca do WhatsApp instalada tem um formato inesperado.');
   }
   return lib;
+}
+
+// Versão atual do WhatsApp Web: primeiro pergunta ao próprio WhatsApp; se falhar, ao repositório da biblioteca.
+// Resposta com isLatest=false é a versão velha embutida na biblioteca: não serve.
+async function buscarVersaoWhatsApp(lib, log = console, limiteMs = 10000) {
+  for (const buscar of [lib.fetchLatestWaWebVersion, lib.fetchLatestBaileysVersion]) {
+    if (typeof buscar !== 'function') continue;
+    try {
+      const r = await buscar({ signal: AbortSignal.timeout(limiteMs) });
+      if (r && r.isLatest !== false && !r.error && Array.isArray(r.version) && r.version.length === 3) return r.version;
+    } catch (err) { log.error('[whatsapp] não consegui buscar a versão atual do WhatsApp Web:', err.message); }
+  }
+  log.error('[whatsapp] sem a versão atual do WhatsApp Web; usando a da biblioteca (o WhatsApp pode recusar).');
+  return null;
 }
 
 async function carregarBiblioteca(libDir) {
@@ -296,15 +311,8 @@ function criar({ authDir, libDir, log = console } = {}) {
     const registrado = !!(auth.creds && auth.creds.registered);
     if (!registrado && !telefonePareamento) { mudar('desconectado', 'Aguardando pareamento.'); return; }
 
-    // 03/12/2026: sem informar a versão do WhatsApp Web, o WhatsApp recusa a conexão (erro 405) e o código de pareamento
-    // nunca vale. Busca a versão atual; se não conseguir, segue com a versão embutida na biblioteca.
-    let versao = null;
-    if (typeof lib.fetchLatestBaileysVersion === 'function') {
-      try {
-        const r = await lib.fetchLatestBaileysVersion();
-        if (r && Array.isArray(r.version) && r.version.length === 3) versao = r.version;
-      } catch (err) { log.error('[whatsapp] não consegui buscar a versão atual do WhatsApp Web:', err.message); }
-    }
+    // Sem a versão atual do WhatsApp Web, o WhatsApp recusa a conexão (erro 405).
+    const versao = await buscarVersaoWhatsApp(lib, log);
 
     const s = lib.makeWASocket({
       auth,
@@ -407,4 +415,4 @@ function criar({ authDir, libDir, log = console } = {}) {
   };
 }
 
-module.exports = { montarLista, textoLocalizacao, textoContatos, criar, mensagemParaEvento, normalizarBiblioteca, resolverEntrada, carregarBiblioteca, STATUS_BAILEYS };
+module.exports = { montarLista, textoLocalizacao, textoContatos, criar, mensagemParaEvento, normalizarBiblioteca, resolverEntrada, carregarBiblioteca, buscarVersaoWhatsApp, STATUS_BAILEYS };
